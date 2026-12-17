@@ -1,0 +1,37 @@
+# FlowcyDraw releases
+
+Run **Create Release** in GitHub Actions. Leave **publish** unchecked to verify a candidate. For example, after the workflow lands on main, this runs an unpublished build.
+
+```sh
+gh workflow run release.yml --ref main -f publish=false -f next_version=0.1.0
+```
+
+The workflow builds and smoke-tests the Docker images, renders the Kubernetes resources offline and archives the Apple Silicon Mac app. Apple receives the signed app and DMG for notarization. The runner staples and verifies both tickets and runs Gatekeeper checks. A verification run creates no tag, release, uploaded DMG, registry push or cluster change.
+
+## Signing
+
+Use the organization secrets `BUILD_CERTIFICATE_BASE64`, `P12_PASSWORD`, `SIGNING_CERTIFICATE_NAME`, `APPLE_ID`, `APPLE_ID_PWD` and `APPLE_TEAM_ID`. The certificate must be a Developer ID Application identity. Install the matching Developer ID profile for `app.flowcy.draw` with Associated Domains and the `iCloud.app.flowcy.draw` container as a repository secret.
+
+```sh
+base64 -i FlowcyDraw.provisionprofile | gh secret set MACOS_PROVISIONING_PROFILE_BASE64 -R rxtech-lab/flowcydraw
+```
+
+With no profile, verification prints a warning and uses the sandboxed local entitlements with cloud sync disabled. Publication requires the profile. The profile applies only to the main app. Quick Look uses its own bundle ID. Set both repository variables `SPARKLE_FEED_URL` and `SPARKLE_PUBLIC_ED_KEY` to enable Sparkle. This workflow does not generate an appcast.
+
+## Publishing
+
+On main, check **publish** to create a stable GitHub release with the verified DMG. Supply a higher stable version with or without the leading v, or leave it blank for automatic versioning. The initial automatic version is v1.0.0. Breaking changes bump major, features bump minor, and fixes, performance improvements or reverts bump patch. For other changes supply an explicit version.
+
+The release job uses `RELEASE_TOKEN` so the published event can start **Publish images and deploy**. Only the latest stable vMAJOR.MINOR.PATCH release proceeds. The workflow checks out the release commit, builds the images, runs the migration against a disposable local database and probes the running server before pushing version tags.
+
+On first push, [set the visibility of each new GHCR package to Public](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-an-organization). The repository's visibility does not set package visibility. If anonymous access fails, rerun the failed jobs after changing visibility. The workflow verifies anonymous manifest access for every versioned image before promoting any image to `latest`.
+
+## Kubernetes
+
+Provision the `flowcydraw` namespace with `flowcydraw-config` and `flowcydraw-tls` as described in the [deployment prerequisites](../README.md#deployment-prerequisites). Set `K8S_CONFIG_FILE_B64` to the base64 kubeconfig for this cluster. The workflow runs the version-specific migration Job and waits for completion before applying the Deployments, Services and Ingress. It waits for each rollout. Workloads use the exact release tag.
+
+Preview all resources without a kubeconfig or cluster access.
+
+```sh
+./scripts/deploy.sh v1.2.3 --dry-run
+```
