@@ -1,0 +1,2 @@
+motion/Plan/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
+motion/Plan/**/*.wav filter=lfs diff=lfs merge=lfs -text

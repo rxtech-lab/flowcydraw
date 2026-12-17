@@ -1,0 +1,18 @@
+name: Check
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check local files and media tracking
+        run: |
+          git check-ignore -q web/.env
+          git check-ignore -q web/.env.local
+          git check-ignore -q ios/.build/debug
+          git check-ignore -q motion/Plan/Library.store-wal
+          for path in motion/Plan/FlowcyDraw.mp4 motion/Plan/public/Score.wav; do
+            test "$(git check-attr filter -- "$path")" = "$path: filter: lfs"
+          done
