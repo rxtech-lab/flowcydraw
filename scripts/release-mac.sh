@@ -61,10 +61,14 @@ diff -u "$out/signed.plist" "$out/resealed.plist"
 
 notarize() {
   local result="$1.notary.json"
-  xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json > "$result"
+  local auth=(--keychain-profile "$NOTARY_PROFILE")
+  if [[ -n "${NOTARY_KEYCHAIN:-}" ]]; then
+    auth+=(--keychain "$NOTARY_KEYCHAIN")
+  fi
+  xcrun notarytool submit "$1" "${auth[@]}" --wait --output-format json > "$result"
   cat "$result"
   if [[ $(plutil -extract status raw "$result") != Accepted ]]; then
-    xcrun notarytool log "$(plutil -extract id raw "$result")" --keychain-profile "$NOTARY_PROFILE"
+    xcrun notarytool log "$(plutil -extract id raw "$result")" "${auth[@]}"
     exit 1
   fi
 }

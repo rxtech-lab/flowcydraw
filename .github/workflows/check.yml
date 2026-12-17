@@ -19,7 +19,7 @@ jobs:
       - run: cd web && npm ci && npm test && npm run typecheck && npx playwright install --with-deps chromium
       - run: make test-browser
   apple:
-    runs-on: macos-26
+    runs-on: [self-hosted, macOS, ARM64, regular]
     env:
       # MotionSwift's LFS files are upstream test fixtures unused by FlowcyDraw.
       GIT_LFS_SKIP_SMUDGE: "1"
@@ -37,7 +37,7 @@ jobs:
         with:
           name: visual-comparison
           path: .build/visual/
-      # Xcode cannot prompt for approval of SwiftTermBuildInfoPlugin on a hosted runner.
+      # Xcode cannot prompt for approval of SwiftTermBuildInfoPlugin in CI.
       - run: make mac ios ios-device clip XCODEBUILD_FLAGS=-skipPackagePluginValidation
   test:
     needs: [web, apple]

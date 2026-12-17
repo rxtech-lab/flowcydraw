@@ -46,16 +46,20 @@ jobs:
 
   mac:
     needs: version
-    runs-on: macos-26
+    runs-on: [self-hosted, macOS, ARM64, regular]
+    # Both regular workers can share a Mac and its keychain search list.
+    concurrency: flowcydraw-mac-signing
     timeout-minutes: 75
     env:
       GIT_LFS_SKIP_SMUDGE: "1"
+      SIGNING_KEYCHAIN: flowcydraw-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: apple-actions/import-codesign-certs@v7
         with:
+          keychain: ${{ env.SIGNING_KEYCHAIN }}
           p12-file-base64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
           p12-password: ${{ secrets.P12_PASSWORD }}
       - name: Install FlowcyDraw Developer ID profile
@@ -75,15 +79,23 @@ jobs:
           uuid=$(plutil -extract UUID raw "$profile.plist")
           profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
           mkdir -p "$profiles"
-          cp "$profile" "$profiles/$uuid.provisionprofile"
+          destination="$profiles/$uuid.provisionprofile"
+          if [[ -e "$destination" ]]; then
+            cmp "$profile" "$destination"
+          else
+            cp "$profile" "$destination"
+            echo "INSTALLED_PROFILE=$destination" >> "$GITHUB_ENV"
+          fi
           echo "MAC_PROFILE=$uuid" >> "$GITHUB_ENV"
-      - name: Configure notarization on the ephemeral runner
+      - name: Configure notarization in the temporary signing keychain
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_ID_PWD: ${{ secrets.APPLE_ID_PWD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          xcrun notarytool store-credentials flowcydraw \
+          keychain="$HOME/Library/Keychains/$SIGNING_KEYCHAIN.keychain-db"
+          echo "NOTARY_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          xcrun notarytool store-credentials flowcydraw --keychain "$keychain" \
             --apple-id "$(printf %s "$APPLE_ID" | tr -d '\r\n')" \
             --password "$(printf %s "$APPLE_ID_PWD" | tr -d '\r\n')" \
             --team-id "$(printf %s "$APPLE_TEAM_ID" | tr -d '\r\n')"
@@ -96,6 +108,9 @@ jobs:
           SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
           RELEASE_TAG: ${{ needs.version.outputs.tag }}
         run: make release-mac
+      - name: Remove the provisioning profile installed by this job
+        if: always() && env.INSTALLED_PROFILE != ''
+        run: rm -f "$INSTALLED_PROFILE"
       - uses: actions/upload-artifact@v4
         if: inputs.publish && github.ref == 'refs/heads/main'
         with:
