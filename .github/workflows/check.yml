@@ -37,7 +37,8 @@ jobs:
         with:
           name: visual-comparison
           path: .build/visual/
-      - run: make mac ios ios-device clip
+      # Xcode cannot prompt for approval of SwiftTermBuildInfoPlugin on a hosted runner.
+      - run: make mac ios ios-device clip XCODEBUILD_FLAGS=-skipPackagePluginValidation
   test:
     needs: [web, apple]
     if: always()

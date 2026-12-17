@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 BUILD_ROOT ?= $(CURDIR)/.build
-APPLE = xcodebuild -project ios/FlowcyDraw.xcodeproj -derivedDataPath "$(BUILD_ROOT)/apple" -jobs 8 ARCHS=arm64
+APPLE = xcodebuild $(XCODEBUILD_FLAGS) -project ios/FlowcyDraw.xcodeproj -derivedDataPath "$(BUILD_ROOT)/apple" -jobs 8 ARCHS=arm64
 .PHONY: setup generate mac ios ios-device clip web api dev migrate test parity test-visual test-projects test-project-sync test-collaboration test-browser onboarding docker release-mac
 setup:
 	cd web && { test -f .env || cp .env.example .env; }
