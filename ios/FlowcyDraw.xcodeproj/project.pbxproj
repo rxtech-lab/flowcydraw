@@ -1,0 +1,1373 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		056B8984E5C96A9833C6953A /* DrawingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 08657A755F2817A3A5ED278A /* DrawingCore */; };
+		1109D38E078FE5785B856B23 /* ProjectsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99A03AD18E3CFF66B2F514D /* ProjectsUITests.swift */; };
+		13FD9D957C33AF046D563112 /* Coffee ritual.excalidraw in Resources */ = {isa = PBXBuildFile; fileRef = 52DC24621C1AB3AA9C4689D5 /* Coffee ritual.excalidraw */; };
+		15856C38767C94F079B85414 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = F0EDA50C90C013E5A13238AF /* Localizable.strings */; };
+		1731D72D602EC94AA8BC98A5 /* DrawingDocuments in Frameworks */ = {isa = PBXBuildFile; productRef = 9DDCD4E39875011145B6726F /* DrawingDocuments */; };
+		1770DED0BEB0857BCF7E377B /* FlowcyDraw.icon in Resources */ = {isa = PBXBuildFile; fileRef = 639C2752F7C39120DDF51B12 /* FlowcyDraw.icon */; };
+		181FFF57D8FEB55A862853E7 /* FlowcyDrawAppClip.app in Embed App Clips */ = {isa = PBXBuildFile; fileRef = 519E27488DB746F9B16B27B7 /* FlowcyDrawAppClip.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1CE8F1FA06E28E72AEB779DB /* Release roadmap.excalidraw in Resources */ = {isa = PBXBuildFile; fileRef = FFE1CF08706086B527F199AC /* Release roadmap.excalidraw */; };
+		1F2470B551045279EE3CE6E1 /* RenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72C440A2335B05007FD0863A /* RenderingTests.swift */; };
+		208037D6E587E33566088006 /* DrawingRenderer in Frameworks */ = {isa = PBXBuildFile; productRef = 009674C04FCAC5AF97B448AF /* DrawingRenderer */; };
+		22974DE20D77FA431E127540 /* DrawingRenderer in Frameworks */ = {isa = PBXBuildFile; productRef = B7FED1A497E777DAE37806CE /* DrawingRenderer */; };
+		25D04BC2BF53D775E0C20310 /* VisualTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DD1BA836D36F191EEEC2EC5 /* VisualTests.swift */; };
+		2BD6F058F4F46F4816BF1085 /* DrawingDocuments in Frameworks */ = {isa = PBXBuildFile; productRef = 9703023541635B601595149E /* DrawingDocuments */; };
+		39EFB3C0ECA1CB4071D257E2 /* DrawingRenderer in Frameworks */ = {isa = PBXBuildFile; productRef = F97F41913DA15DD9759AC04A /* DrawingRenderer */; };
+		3BE465842A2BB5CC5E29747D /* DrawingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1E1579854C760DCE51876E9B /* DrawingCore */; };
+		3E0F39ABDC3D4D9FF1FE0164 /* FlowcyDraw.icon in Resources */ = {isa = PBXBuildFile; fileRef = 639C2752F7C39120DDF51B12 /* FlowcyDraw.icon */; };
+		56183609042872B3E5CD1FF4 /* DrawingProjects in Frameworks */ = {isa = PBXBuildFile; productRef = B7C7E269CE98C0E4922D429A /* DrawingProjects */; };
+		59EE95C1FD58ACCFDD23F634 /* Studio sign in.excalidraw in Resources */ = {isa = PBXBuildFile; fileRef = 7F0D2C10CB7154216A914DBA /* Studio sign in.excalidraw */; };
+		5AA2E4FA5C786953C74338A4 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05845BF303AF1BBA62AA27AD /* App.swift */; };
+		6319E2E2DF8CEE75422EFF87 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = F0EDA50C90C013E5A13238AF /* Localizable.strings */; };
+		644DF188AD33C2B0E8FA3AD7 /* Release roadmap.excalidraw in Resources */ = {isa = PBXBuildFile; fileRef = FFE1CF08706086B527F199AC /* Release roadmap.excalidraw */; };
+		68074CB4F5267E8768BA3809 /* DrawingAgent in Frameworks */ = {isa = PBXBuildFile; productRef = 56961F95AEC3623D6F9EA830 /* DrawingAgent */; };
+		6DFE3BC31EEC0731B24C1698 /* DrawingUI in Frameworks */ = {isa = PBXBuildFile; productRef = 6DACA483F3E531FCFFF3FBC2 /* DrawingUI */; };
+		7129BE508C43E7E4A19B6A59 /* Studio sign in.excalidraw in Resources */ = {isa = PBXBuildFile; fileRef = 7F0D2C10CB7154216A914DBA /* Studio sign in.excalidraw */; };
+		72035ABF2878DE12BDA358F2 /* DrawingUI in Frameworks */ = {isa = PBXBuildFile; productRef = EE7D38048114E3ED51218E6F /* DrawingUI */; };
+		76587CEB4C98EAB68A3F8CFB /* FlowcyDraw.icon in Resources */ = {isa = PBXBuildFile; fileRef = 639C2752F7C39120DDF51B12 /* FlowcyDraw.icon */; };
+		76F1FDC7C0D1005FB46571E7 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = F0EDA50C90C013E5A13238AF /* Localizable.strings */; };
+		7A02EA4B0CD1706F2905EF71 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = F0EDA50C90C013E5A13238AF /* Localizable.strings */; };
+		7BC03F2759D188C30C0E21D7 /* Studio sign in.excalidraw in Resources */ = {isa = PBXBuildFile; fileRef = 7F0D2C10CB7154216A914DBA /* Studio sign in.excalidraw */; };
+		7EEA6F2331DA9B7BFEF05B87 /* Clip.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFF7B415BE7B29AA9804114A /* Clip.swift */; };
+		83E416D3C48F4CE17C409F8A /* WorkflowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 288FF7F8A3A305A4363E82C9 /* WorkflowTests.swift */; };
+		87BD53FB139E681E2B131C38 /* Welcome in Resources */ = {isa = PBXBuildFile; fileRef = 4F561A9710CCFF4A7F72DB4D /* Welcome */; };
+		8AC4A66B199EDE07603DF4D2 /* DrawingEditor in Frameworks */ = {isa = PBXBuildFile; productRef = DBA3A85BD4B12CCBF0CCBB2B /* DrawingEditor */; };
+		8F07B9AC594F50F9DDC717F5 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 8330A85B24EF1F4270DF67B4 /* Sparkle */; };
+		96AE3DDDED9415C4D96F84DC /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05845BF303AF1BBA62AA27AD /* App.swift */; };
+		9BEBF64D7EC32C5C2D956052 /* Release roadmap.excalidraw in Resources */ = {isa = PBXBuildFile; fileRef = FFE1CF08706086B527F199AC /* Release roadmap.excalidraw */; };
+		9DB6FA2F709520EF315AF551 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05845BF303AF1BBA62AA27AD /* App.swift */; };
+		9FEA0D388558CEF8551CE986 /* DrawingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 209B36E38CEB09EDADFDC99D /* DrawingCore */; };
+		AD8EA070874A1E5C2D7AE982 /* DrawingCollaboration in Frameworks */ = {isa = PBXBuildFile; productRef = 515E248FF4E7EB7791905DEB /* DrawingCollaboration */; };
+		B17EBA6263ECED4E22A06417 /* Welcome in Resources */ = {isa = PBXBuildFile; fileRef = 4F561A9710CCFF4A7F72DB4D /* Welcome */; };
+		B838CA4C39E1274444A73B53 /* DrawingUI in Frameworks */ = {isa = PBXBuildFile; productRef = 57307B036F68EB7F04E4357C /* DrawingUI */; };
+		C6F209F6FFF34BE12D1E61F3 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 84BE3F28E6825838E6BE5CB1 /* Sparkle */; };
+		CF0DD71CCD83798B14BF8E41 /* ProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01F7EE1A21098E156C81674 /* ProtocolTests.swift */; };
+		D0B2D854920F7E7F31835A7A /* StyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83FCF06B661343E7F8A00FEF /* StyleTests.swift */; };
+		D274E1BD20C8DF868539189E /* DrawingThumbnails in Frameworks */ = {isa = PBXBuildFile; productRef = BA203F9C9DEEDB83F2AF4A64 /* DrawingThumbnails */; };
+		D8B371EE51B60792EF94E062 /* DrawingDocuments in Frameworks */ = {isa = PBXBuildFile; productRef = 887695673D96ED410CCA3E95 /* DrawingDocuments */; };
+		DB0DDF0A9FD1E39FE492D474 /* LibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6FB4007BEC9E33BE56C179D /* LibraryTests.swift */; };
+		E03F2C2A93FD6DA2C5120403 /* Thumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20AA760640F97054F3833C5 /* Thumbnail.swift */; };
+		E507ABAECC4D15EE479BEFDF /* Welcome in Resources */ = {isa = PBXBuildFile; fileRef = 4F561A9710CCFF4A7F72DB4D /* Welcome */; };
+		E59D675DF8456585B7E7B6DC /* QuickLookMobile.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FBC1B8DB684E6B008B234F7A /* QuickLookMobile.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E60DE184F1781DD2C0DDF12D /* DrawingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A8A70396357E3061EC60AC7 /* DrawingCore */; };
+		E6DE16A71465335CAADC9311 /* Coffee ritual.excalidraw in Resources */ = {isa = PBXBuildFile; fileRef = 52DC24621C1AB3AA9C4689D5 /* Coffee ritual.excalidraw */; };
+		E7466DB13115537FE9A77123 /* Thumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20AA760640F97054F3833C5 /* Thumbnail.swift */; };
+		E81D28EA7D33DDAA79010DCB /* DrawingEditor in Frameworks */ = {isa = PBXBuildFile; productRef = 31EA57DA452B86DF3EB8893D /* DrawingEditor */; };
+		EE48216B21F0241725AF4BCF /* FlowcyDraw.icon in Resources */ = {isa = PBXBuildFile; fileRef = 639C2752F7C39120DDF51B12 /* FlowcyDraw.icon */; };
+		EFDCFCA8187F115AA1D89580 /* DrawingCollaboration in Frameworks */ = {isa = PBXBuildFile; productRef = 4C721A883B19DF41DF74CC00 /* DrawingCollaboration */; };
+		F82D71F5EF9E3AB7762203BE /* QuickLookMac.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D1CF2C727749A8001C4419A6 /* QuickLookMac.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		FD591143D3BCCA9490A04AEC /* Coffee ritual.excalidraw in Resources */ = {isa = PBXBuildFile; fileRef = 52DC24621C1AB3AA9C4689D5 /* Coffee ritual.excalidraw */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5AF68A73F82AC4B5654EEEA3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DE816C386437BCF1328FDF56 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 046E0F2838602ABE086D1842;
+			remoteInfo = QuickLookMac;
+		};
+		67E1D52AD065DC0103D70BFA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DE816C386437BCF1328FDF56 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D71AB98D92D89AA63A0B931C;
+			remoteInfo = FlowcyDrawAppClip;
+		};
+		70D1DC1068F03224C1913AE4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DE816C386437BCF1328FDF56 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 01694FA3B20A0ACDF85475AE;
+			remoteInfo = QuickLookMobile;
+		};
+		9275F22D5E10D6693866A97A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DE816C386437BCF1328FDF56 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E9AFC1F57A53B26FB37B954C;
+			remoteInfo = FlowcyDrawMobile;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		39184CD05F96323B640B63E7 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F82D71F5EF9E3AB7762203BE /* QuickLookMac.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8D9713209241662F3AB21633 /* Embed App Clips */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/AppClips";
+			dstSubfolderSpec = 16;
+			files = (
+				181FFF57D8FEB55A862853E7 /* FlowcyDrawAppClip.app in Embed App Clips */,
+			);
+			name = "Embed App Clips";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9A6A87C88A2FDB5B33D7D25F /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				E59D675DF8456585B7E7B6DC /* QuickLookMobile.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		05845BF303AF1BBA62AA27AD /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		10FAB94939C454EB06AAD4EA /* FlowcyDrawMac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FlowcyDrawMac.entitlements; sourceTree = "<group>"; };
+		19E599F0DE34A688FA08EB75 /* FlowcyDraw.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FlowcyDraw.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		264A047CE8E164E6D401D5C9 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		288FF7F8A3A305A4363E82C9 /* WorkflowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkflowTests.swift; sourceTree = "<group>"; };
+		28B8CC9E032EC94B58605E07 /* Local.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Local.entitlements; sourceTree = "<group>"; };
+		4F561A9710CCFF4A7F72DB4D /* Welcome */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Welcome; path = ../web/public/Welcome; sourceTree = SOURCE_ROOT; };
+		519E27488DB746F9B16B27B7 /* FlowcyDrawAppClip.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FlowcyDrawAppClip.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		52DC24621C1AB3AA9C4689D5 /* Coffee ritual.excalidraw */ = {isa = PBXFileReference; path = "Coffee ritual.excalidraw"; sourceTree = "<group>"; };
+		531E785BD815A0398CACC3E8 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		639C2752F7C39120DDF51B12 /* FlowcyDraw.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = FlowcyDraw.icon; sourceTree = "<group>"; };
+		699175DCF01E4F540DB393AA /* FlowcyDraw Agents.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "FlowcyDraw Agents.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		72C440A2335B05007FD0863A /* RenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderingTests.swift; sourceTree = "<group>"; };
+		7F0D2C10CB7154216A914DBA /* Studio sign in.excalidraw */ = {isa = PBXFileReference; path = "Studio sign in.excalidraw"; sourceTree = "<group>"; };
+		83FCF06B661343E7F8A00FEF /* StyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyleTests.swift; sourceTree = "<group>"; };
+		9A3D8FDE8D4430F5FBA4CCE0 /* FlowcyDrawTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FlowcyDrawTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9DD1BA836D36F191EEEC2EC5 /* VisualTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualTests.swift; sourceTree = "<group>"; };
+		A08E33D45AC659E1562DA453 /* ios */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ios; path = .; sourceTree = SOURCE_ROOT; };
+		B20AA760640F97054F3833C5 /* Thumbnail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Thumbnail.swift; sourceTree = "<group>"; };
+		B396E0EC284E44A4A95C11A9 /* FlowcyDraw.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FlowcyDraw.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D1CF2C727749A8001C4419A6 /* QuickLookMac.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QuickLookMac.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D99A03AD18E3CFF66B2F514D /* ProjectsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsUITests.swift; sourceTree = "<group>"; };
+		DFF7B415BE7B29AA9804114A /* Clip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Clip.swift; sourceTree = "<group>"; };
+		E01F7EE1A21098E156C81674 /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtocolTests.swift; sourceTree = "<group>"; };
+		E6FB4007BEC9E33BE56C179D /* LibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTests.swift; sourceTree = "<group>"; };
+		EEB4782CF47753760CB4AB66 /* FlowcyDrawUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FlowcyDrawUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FBC1B8DB684E6B008B234F7A /* QuickLookMobile.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = QuickLookMobile.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		FFE1CF08706086B527F199AC /* Release roadmap.excalidraw */ = {isa = PBXFileReference; path = "Release roadmap.excalidraw"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		09ACCE7159C5785A40828F78 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D8B371EE51B60792EF94E062 /* DrawingDocuments in Frameworks */,
+				39EFB3C0ECA1CB4071D257E2 /* DrawingRenderer in Frameworks */,
+				E60DE184F1781DD2C0DDF12D /* DrawingCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		17B6C09BD6906FE5541701BE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				72035ABF2878DE12BDA358F2 /* DrawingUI in Frameworks */,
+				8F07B9AC594F50F9DDC717F5 /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4933A131BBE5C1E361ED5FF7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6DFE3BC31EEC0731B24C1698 /* DrawingUI in Frameworks */,
+				C6F209F6FFF34BE12D1E61F3 /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		59CB17810EBD91BC5678E041 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2BD6F058F4F46F4816BF1085 /* DrawingDocuments in Frameworks */,
+				208037D6E587E33566088006 /* DrawingRenderer in Frameworks */,
+				3BE465842A2BB5CC5E29747D /* DrawingCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7959638E5ECCF74045622446 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B838CA4C39E1274444A73B53 /* DrawingUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9F338CF6F53A2CFD7100A976 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9FEA0D388558CEF8551CE986 /* DrawingCore in Frameworks */,
+				8AC4A66B199EDE07603DF4D2 /* DrawingEditor in Frameworks */,
+				AD8EA070874A1E5C2D7AE982 /* DrawingCollaboration in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E86ACC2D3CC729336F80FB10 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				056B8984E5C96A9833C6953A /* DrawingCore in Frameworks */,
+				22974DE20D77FA431E127540 /* DrawingRenderer in Frameworks */,
+				E81D28EA7D33DDAA79010DCB /* DrawingEditor in Frameworks */,
+				1731D72D602EC94AA8BC98A5 /* DrawingDocuments in Frameworks */,
+				56183609042872B3E5CD1FF4 /* DrawingProjects in Frameworks */,
+				D274E1BD20C8DF868539189E /* DrawingThumbnails in Frameworks */,
+				EFDCFCA8187F115AA1D89580 /* DrawingCollaboration in Frameworks */,
+				68074CB4F5267E8768BA3809 /* DrawingAgent in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0F58B122A514341E317470DD /* FlowcyDrawQuickLook */ = {
+			isa = PBXGroup;
+			children = (
+				B20AA760640F97054F3833C5 /* Thumbnail.swift */,
+			);
+			path = FlowcyDrawQuickLook;
+			sourceTree = "<group>";
+		};
+		1DCF3CEEF5D1855777E34171 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				D99A03AD18E3CFF66B2F514D /* ProjectsUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		1FD81F1F34DCEAAECBA26337 = {
+			isa = PBXGroup;
+			children = (
+				4F561A9710CCFF4A7F72DB4D /* Welcome */,
+				3323480289EB7F35044B2B51 /* drawings */,
+				7A49248DA30070757B55B9F7 /* FlowcyDraw */,
+				D26049263C031838F2C05B80 /* FlowcyDrawAppClip */,
+				0F58B122A514341E317470DD /* FlowcyDrawQuickLook */,
+				5DDC36AD40D71226702BAD53 /* Localization */,
+				C665BF9A2809D257743932F8 /* Packages */,
+				4CC1296D0EFA43476D972923 /* Resources */,
+				53C1F478578491CAAC91C06A /* Tests */,
+				1DCF3CEEF5D1855777E34171 /* UITests */,
+				41E776021C4C93605D3D64E9 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		3323480289EB7F35044B2B51 /* drawings */ = {
+			isa = PBXGroup;
+			children = (
+				52DC24621C1AB3AA9C4689D5 /* Coffee ritual.excalidraw */,
+				FFE1CF08706086B527F199AC /* Release roadmap.excalidraw */,
+				7F0D2C10CB7154216A914DBA /* Studio sign in.excalidraw */,
+			);
+			name = drawings;
+			path = ../shared/fixtures/drawings;
+			sourceTree = "<group>";
+		};
+		41E776021C4C93605D3D64E9 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				699175DCF01E4F540DB393AA /* FlowcyDraw Agents.app */,
+				B396E0EC284E44A4A95C11A9 /* FlowcyDraw.app */,
+				19E599F0DE34A688FA08EB75 /* FlowcyDraw.app */,
+				519E27488DB746F9B16B27B7 /* FlowcyDrawAppClip.app */,
+				9A3D8FDE8D4430F5FBA4CCE0 /* FlowcyDrawTests.xctest */,
+				EEB4782CF47753760CB4AB66 /* FlowcyDrawUITests.xctest */,
+				D1CF2C727749A8001C4419A6 /* QuickLookMac.appex */,
+				FBC1B8DB684E6B008B234F7A /* QuickLookMobile.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		4CC1296D0EFA43476D972923 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				639C2752F7C39120DDF51B12 /* FlowcyDraw.icon */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		53C1F478578491CAAC91C06A /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				E6FB4007BEC9E33BE56C179D /* LibraryTests.swift */,
+				E01F7EE1A21098E156C81674 /* ProtocolTests.swift */,
+				72C440A2335B05007FD0863A /* RenderingTests.swift */,
+				83FCF06B661343E7F8A00FEF /* StyleTests.swift */,
+				9DD1BA836D36F191EEEC2EC5 /* VisualTests.swift */,
+				288FF7F8A3A305A4363E82C9 /* WorkflowTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		5DDC36AD40D71226702BAD53 /* Localization */ = {
+			isa = PBXGroup;
+			children = (
+				F0EDA50C90C013E5A13238AF /* Localizable.strings */,
+			);
+			name = Localization;
+			path = Resources/Localization;
+			sourceTree = "<group>";
+		};
+		7A49248DA30070757B55B9F7 /* FlowcyDraw */ = {
+			isa = PBXGroup;
+			children = (
+				05845BF303AF1BBA62AA27AD /* App.swift */,
+				10FAB94939C454EB06AAD4EA /* FlowcyDrawMac.entitlements */,
+				28B8CC9E032EC94B58605E07 /* Local.entitlements */,
+			);
+			path = FlowcyDraw;
+			sourceTree = "<group>";
+		};
+		C665BF9A2809D257743932F8 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				A08E33D45AC659E1562DA453 /* ios */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		D26049263C031838F2C05B80 /* FlowcyDrawAppClip */ = {
+			isa = PBXGroup;
+			children = (
+				DFF7B415BE7B29AA9804114A /* Clip.swift */,
+			);
+			path = FlowcyDrawAppClip;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		01694FA3B20A0ACDF85475AE /* QuickLookMobile */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C3CA745C71FFD4B4DF112E4F /* Build configuration list for PBXNativeTarget "QuickLookMobile" */;
+			buildPhases = (
+				3697F7654700616A5742A84E /* Sources */,
+				09ACCE7159C5785A40828F78 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = QuickLookMobile;
+			packageProductDependencies = (
+				887695673D96ED410CCA3E95 /* DrawingDocuments */,
+				F97F41913DA15DD9759AC04A /* DrawingRenderer */,
+				1A8A70396357E3061EC60AC7 /* DrawingCore */,
+			);
+			productName = QuickLookMobile;
+			productReference = FBC1B8DB684E6B008B234F7A /* QuickLookMobile.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		046E0F2838602ABE086D1842 /* QuickLookMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6EB6E470E8679ED807E33153 /* Build configuration list for PBXNativeTarget "QuickLookMac" */;
+			buildPhases = (
+				057B21C18C110B43F179D686 /* Sources */,
+				59CB17810EBD91BC5678E041 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = QuickLookMac;
+			packageProductDependencies = (
+				9703023541635B601595149E /* DrawingDocuments */,
+				009674C04FCAC5AF97B448AF /* DrawingRenderer */,
+				1E1579854C760DCE51876E9B /* DrawingCore */,
+			);
+			productName = QuickLookMac;
+			productReference = D1CF2C727749A8001C4419A6 /* QuickLookMac.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		674A320D710BD6028D0E9E1C /* FlowcyDrawTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 310AE9FCD5A8CFD4603F5A34 /* Build configuration list for PBXNativeTarget "FlowcyDrawTests" */;
+			buildPhases = (
+				797E8783AC8FF477CD1841CB /* Sources */,
+				E86ACC2D3CC729336F80FB10 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FlowcyDrawTests;
+			packageProductDependencies = (
+				08657A755F2817A3A5ED278A /* DrawingCore */,
+				B7FED1A497E777DAE37806CE /* DrawingRenderer */,
+				31EA57DA452B86DF3EB8893D /* DrawingEditor */,
+				9DDCD4E39875011145B6726F /* DrawingDocuments */,
+				B7C7E269CE98C0E4922D429A /* DrawingProjects */,
+				BA203F9C9DEEDB83F2AF4A64 /* DrawingThumbnails */,
+				4C721A883B19DF41DF74CC00 /* DrawingCollaboration */,
+				56961F95AEC3623D6F9EA830 /* DrawingAgent */,
+			);
+			productName = FlowcyDrawTests;
+			productReference = 9A3D8FDE8D4430F5FBA4CCE0 /* FlowcyDrawTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		AB5423EFC4B017AF0538E011 /* FlowcyDrawAgents */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5B16267D23C0528C3F8096AC /* Build configuration list for PBXNativeTarget "FlowcyDrawAgents" */;
+			buildPhases = (
+				45D2F1EE1D61C0E4724447FE /* Sources */,
+				5B82FA39B3C482884D0C6FDF /* Resources */,
+				17B6C09BD6906FE5541701BE /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FlowcyDrawAgents;
+			packageProductDependencies = (
+				EE7D38048114E3ED51218E6F /* DrawingUI */,
+				8330A85B24EF1F4270DF67B4 /* Sparkle */,
+			);
+			productName = FlowcyDrawAgents;
+			productReference = 699175DCF01E4F540DB393AA /* FlowcyDraw Agents.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D5655BF41F83755159DC438B /* FlowcyDrawMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 397A14632A008862B1BA64C3 /* Build configuration list for PBXNativeTarget "FlowcyDrawMac" */;
+			buildPhases = (
+				5C8AF5682CD230C379FA159A /* Sources */,
+				9EB4CBD3EAA1A083CA0DD4BB /* Resources */,
+				4933A131BBE5C1E361ED5FF7 /* Frameworks */,
+				39184CD05F96323B640B63E7 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D73E19FF4D189A3B920FB20C /* PBXTargetDependency */,
+			);
+			name = FlowcyDrawMac;
+			packageProductDependencies = (
+				6DACA483F3E531FCFFF3FBC2 /* DrawingUI */,
+				84BE3F28E6825838E6BE5CB1 /* Sparkle */,
+			);
+			productName = FlowcyDrawMac;
+			productReference = B396E0EC284E44A4A95C11A9 /* FlowcyDraw.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D71AB98D92D89AA63A0B931C /* FlowcyDrawAppClip */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0C1C00862EDC039A262CF875 /* Build configuration list for PBXNativeTarget "FlowcyDrawAppClip" */;
+			buildPhases = (
+				0510D262CE61392A6FA1C8EF /* Sources */,
+				19D8A58AA7259AAC629927EF /* Resources */,
+				9F338CF6F53A2CFD7100A976 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FlowcyDrawAppClip;
+			packageProductDependencies = (
+				209B36E38CEB09EDADFDC99D /* DrawingCore */,
+				DBA3A85BD4B12CCBF0CCBB2B /* DrawingEditor */,
+				515E248FF4E7EB7791905DEB /* DrawingCollaboration */,
+			);
+			productName = FlowcyDrawAppClip;
+			productReference = 519E27488DB746F9B16B27B7 /* FlowcyDrawAppClip.app */;
+			productType = "com.apple.product-type.application.on-demand-install-capable";
+		};
+		E9AFC1F57A53B26FB37B954C /* FlowcyDrawMobile */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE34B45BD3C8C6D385B9D585 /* Build configuration list for PBXNativeTarget "FlowcyDrawMobile" */;
+			buildPhases = (
+				AB05D0FF5F09E15A26AFD97F /* Sources */,
+				E366CCE84180DAD5EB30F938 /* Resources */,
+				7959638E5ECCF74045622446 /* Frameworks */,
+				9A6A87C88A2FDB5B33D7D25F /* Embed Foundation Extensions */,
+				8D9713209241662F3AB21633 /* Embed App Clips */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2C5260F76D8BD612D8908A1F /* PBXTargetDependency */,
+				B3EC069858AFFDAFF790C5EE /* PBXTargetDependency */,
+			);
+			name = FlowcyDrawMobile;
+			packageProductDependencies = (
+				57307B036F68EB7F04E4357C /* DrawingUI */,
+			);
+			productName = FlowcyDrawMobile;
+			productReference = 19E599F0DE34A688FA08EB75 /* FlowcyDraw.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FE0858D2E02495645D214028 /* FlowcyDrawUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 13658DA6DE5C80AA8948E762 /* Build configuration list for PBXNativeTarget "FlowcyDrawUITests" */;
+			buildPhases = (
+				2F1FB2F07D1D8B651D82AF4B /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				85CD2EBFB8D4A5630A84FD30 /* PBXTargetDependency */,
+			);
+			name = FlowcyDrawUITests;
+			packageProductDependencies = (
+			);
+			productName = FlowcyDrawUITests;
+			productReference = EEB4782CF47753760CB4AB66 /* FlowcyDrawUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		DE816C386437BCF1328FDF56 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					01694FA3B20A0ACDF85475AE = {
+						ProvisioningStyle = Automatic;
+					};
+					674A320D710BD6028D0E9E1C = {
+						ProvisioningStyle = Manual;
+					};
+					D71AB98D92D89AA63A0B931C = {
+						ProvisioningStyle = Automatic;
+					};
+					E9AFC1F57A53B26FB37B954C = {
+						ProvisioningStyle = Automatic;
+					};
+					FE0858D2E02495645D214028 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = E9AFC1F57A53B26FB37B954C;
+					};
+				};
+			};
+			buildConfigurationList = 1E2123DC20208A44F1818DEB /* Build configuration list for PBXProject "FlowcyDraw" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+				"zh-Hans",
+			);
+			mainGroup = 1FD81F1F34DCEAAECBA26337;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A50AC4D3D6182E7B92560E05 /* XCRemoteSwiftPackageReference "Sparkle" */,
+				28328FE6FCB22CA8F6D3135E /* XCLocalSwiftPackageReference "." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 41E776021C4C93605D3D64E9 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AB5423EFC4B017AF0538E011 /* FlowcyDrawAgents */,
+				D71AB98D92D89AA63A0B931C /* FlowcyDrawAppClip */,
+				D5655BF41F83755159DC438B /* FlowcyDrawMac */,
+				E9AFC1F57A53B26FB37B954C /* FlowcyDrawMobile */,
+				674A320D710BD6028D0E9E1C /* FlowcyDrawTests */,
+				FE0858D2E02495645D214028 /* FlowcyDrawUITests */,
+				046E0F2838602ABE086D1842 /* QuickLookMac */,
+				01694FA3B20A0ACDF85475AE /* QuickLookMobile */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		19D8A58AA7259AAC629927EF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EE48216B21F0241725AF4BCF /* FlowcyDraw.icon in Resources */,
+				7A02EA4B0CD1706F2905EF71 /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B82FA39B3C482884D0C6FDF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E6DE16A71465335CAADC9311 /* Coffee ritual.excalidraw in Resources */,
+				3E0F39ABDC3D4D9FF1FE0164 /* FlowcyDraw.icon in Resources */,
+				6319E2E2DF8CEE75422EFF87 /* Localizable.strings in Resources */,
+				9BEBF64D7EC32C5C2D956052 /* Release roadmap.excalidraw in Resources */,
+				7129BE508C43E7E4A19B6A59 /* Studio sign in.excalidraw in Resources */,
+				B17EBA6263ECED4E22A06417 /* Welcome in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9EB4CBD3EAA1A083CA0DD4BB /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				13FD9D957C33AF046D563112 /* Coffee ritual.excalidraw in Resources */,
+				76587CEB4C98EAB68A3F8CFB /* FlowcyDraw.icon in Resources */,
+				15856C38767C94F079B85414 /* Localizable.strings in Resources */,
+				644DF188AD33C2B0E8FA3AD7 /* Release roadmap.excalidraw in Resources */,
+				59EE95C1FD58ACCFDD23F634 /* Studio sign in.excalidraw in Resources */,
+				E507ABAECC4D15EE479BEFDF /* Welcome in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E366CCE84180DAD5EB30F938 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FD591143D3BCCA9490A04AEC /* Coffee ritual.excalidraw in Resources */,
+				1770DED0BEB0857BCF7E377B /* FlowcyDraw.icon in Resources */,
+				76F1FDC7C0D1005FB46571E7 /* Localizable.strings in Resources */,
+				1CE8F1FA06E28E72AEB779DB /* Release roadmap.excalidraw in Resources */,
+				7BC03F2759D188C30C0E21D7 /* Studio sign in.excalidraw in Resources */,
+				87BD53FB139E681E2B131C38 /* Welcome in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0510D262CE61392A6FA1C8EF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7EEA6F2331DA9B7BFEF05B87 /* Clip.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		057B21C18C110B43F179D686 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E03F2C2A93FD6DA2C5120403 /* Thumbnail.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2F1FB2F07D1D8B651D82AF4B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1109D38E078FE5785B856B23 /* ProjectsUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3697F7654700616A5742A84E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E7466DB13115537FE9A77123 /* Thumbnail.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		45D2F1EE1D61C0E4724447FE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9DB6FA2F709520EF315AF551 /* App.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C8AF5682CD230C379FA159A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				96AE3DDDED9415C4D96F84DC /* App.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		797E8783AC8FF477CD1841CB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DB0DDF0A9FD1E39FE492D474 /* LibraryTests.swift in Sources */,
+				CF0DD71CCD83798B14BF8E41 /* ProtocolTests.swift in Sources */,
+				1F2470B551045279EE3CE6E1 /* RenderingTests.swift in Sources */,
+				D0B2D854920F7E7F31835A7A /* StyleTests.swift in Sources */,
+				25D04BC2BF53D775E0C20310 /* VisualTests.swift in Sources */,
+				83E416D3C48F4CE17C409F8A /* WorkflowTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB05D0FF5F09E15A26AFD97F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5AA2E4FA5C786953C74338A4 /* App.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		2C5260F76D8BD612D8908A1F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 01694FA3B20A0ACDF85475AE /* QuickLookMobile */;
+			targetProxy = 70D1DC1068F03224C1913AE4 /* PBXContainerItemProxy */;
+		};
+		85CD2EBFB8D4A5630A84FD30 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E9AFC1F57A53B26FB37B954C /* FlowcyDrawMobile */;
+			targetProxy = 9275F22D5E10D6693866A97A /* PBXContainerItemProxy */;
+		};
+		B3EC069858AFFDAFF790C5EE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D71AB98D92D89AA63A0B931C /* FlowcyDrawAppClip */;
+			targetProxy = 67E1D52AD065DC0103D70BFA /* PBXContainerItemProxy */;
+		};
+		D73E19FF4D189A3B920FB20C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 046E0F2838602ABE086D1842 /* QuickLookMac */;
+			targetProxy = 5AF68A73F82AC4B5654EEEA3 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		F0EDA50C90C013E5A13238AF /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				264A047CE8E164E6D401D5C9 /* en */,
+				531E785BD815A0398CACC3E8 /* zh-Hans */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		20C5338C1F2E02BDA46A6879 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
+				CODE_SIGN_ENTITLEMENTS = FlowcyDraw/FlowcyDrawMobile.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = "FlowcyDraw/FlowcyDrawMobile-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw;
+				PRODUCT_NAME = FlowcyDraw;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		2376DB0B831A1947F017C6A4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.tests;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		309D313B8F5F6C46C9FE9C18 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CLOUD_ENABLED = NO;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		30DB3E2AA45A595133EE3664 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
+				CODE_SIGN_ENTITLEMENTS = FlowcyDrawAppClip/Clip.entitlements;
+				INFOPLIST_FILE = FlowcyDrawAppClip/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.Clip;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		44E3FC3DC9A93C75966CD5CE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = FlowcyDrawMobile;
+			};
+			name = Debug;
+		};
+		463F9B40A862400E09D6190B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = "FlowcyDrawQuickLook/QuickLookMobile-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.thumbnails;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		4BB379CAD50609DDD4ECF14D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
+				CLOUD_ENABLED = NO;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				INFOPLIST_FILE = "FlowcyDraw/FlowcyDrawAgents-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.agents;
+				PRODUCT_NAME = "FlowcyDraw Agents";
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		5FA51BFF6C88F123F5F2CA6A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FlowcyDrawQuickLook/Mac.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = "FlowcyDrawQuickLook/QuickLookMac-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.thumbnails;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		612B83CD084ADD336E81DC4E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
+				CLOUD_ENABLED = NO;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				INFOPLIST_FILE = "FlowcyDraw/FlowcyDrawAgents-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.agents;
+				PRODUCT_NAME = "FlowcyDraw Agents";
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		69B20BDACE9D994FC3AB907B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CLOUD_ENABLED = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		73F11CF19B47D155DE1B0CE5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
+				CODE_SIGN_ENTITLEMENTS = FlowcyDraw/Local.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = "FlowcyDraw/FlowcyDrawMac-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw;
+				PRODUCT_NAME = FlowcyDraw;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		832E40737B4DC1BF0E731194 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
+				CODE_SIGN_ENTITLEMENTS = FlowcyDraw/FlowcyDrawMac.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = "FlowcyDraw/FlowcyDrawMac-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw;
+				PRODUCT_NAME = FlowcyDraw;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		8E84B7E6F373E77BF8A45B80 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
+				CODE_SIGN_ENTITLEMENTS = FlowcyDrawAppClip/Clip.entitlements;
+				INFOPLIST_FILE = FlowcyDrawAppClip/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.Clip;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		BDAA0CB2EF52056DDBCAEEDA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FlowcyDrawQuickLook/Mac.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = "FlowcyDrawQuickLook/QuickLookMac-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.thumbnails;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		C950C1961CDD3881CD7E4328 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
+				CODE_SIGN_ENTITLEMENTS = FlowcyDraw/FlowcyDrawMobile.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = "FlowcyDraw/FlowcyDrawMobile-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw;
+				PRODUCT_NAME = FlowcyDraw;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		ED3DCC9E4196C68AA7FB6059 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.tests;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		F21EC38AC670B6CF7A00DA4D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = FlowcyDrawMobile;
+			};
+			name = Release;
+		};
+		F6C765ED9EAC8CAE8320B3F4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = "FlowcyDrawQuickLook/QuickLookMobile-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.thumbnails;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0C1C00862EDC039A262CF875 /* Build configuration list for PBXNativeTarget "FlowcyDrawAppClip" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8E84B7E6F373E77BF8A45B80 /* Debug */,
+				30DB3E2AA45A595133EE3664 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		13658DA6DE5C80AA8948E762 /* Build configuration list for PBXNativeTarget "FlowcyDrawUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				44E3FC3DC9A93C75966CD5CE /* Debug */,
+				F21EC38AC670B6CF7A00DA4D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		1E2123DC20208A44F1818DEB /* Build configuration list for PBXProject "FlowcyDraw" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				309D313B8F5F6C46C9FE9C18 /* Debug */,
+				69B20BDACE9D994FC3AB907B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		310AE9FCD5A8CFD4603F5A34 /* Build configuration list for PBXNativeTarget "FlowcyDrawTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ED3DCC9E4196C68AA7FB6059 /* Debug */,
+				2376DB0B831A1947F017C6A4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		397A14632A008862B1BA64C3 /* Build configuration list for PBXNativeTarget "FlowcyDrawMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				73F11CF19B47D155DE1B0CE5 /* Debug */,
+				832E40737B4DC1BF0E731194 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5B16267D23C0528C3F8096AC /* Build configuration list for PBXNativeTarget "FlowcyDrawAgents" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				612B83CD084ADD336E81DC4E /* Debug */,
+				4BB379CAD50609DDD4ECF14D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6EB6E470E8679ED807E33153 /* Build configuration list for PBXNativeTarget "QuickLookMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BDAA0CB2EF52056DDBCAEEDA /* Debug */,
+				5FA51BFF6C88F123F5F2CA6A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C3CA745C71FFD4B4DF112E4F /* Build configuration list for PBXNativeTarget "QuickLookMobile" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F6C765ED9EAC8CAE8320B3F4 /* Debug */,
+				463F9B40A862400E09D6190B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DE34B45BD3C8C6D385B9D585 /* Build configuration list for PBXNativeTarget "FlowcyDrawMobile" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				20C5338C1F2E02BDA46A6879 /* Debug */,
+				C950C1961CDD3881CD7E4328 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		28328FE6FCB22CA8F6D3135E /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A50AC4D3D6182E7B92560E05 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		009674C04FCAC5AF97B448AF /* DrawingRenderer */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingRenderer;
+		};
+		08657A755F2817A3A5ED278A /* DrawingCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingCore;
+		};
+		1A8A70396357E3061EC60AC7 /* DrawingCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingCore;
+		};
+		1E1579854C760DCE51876E9B /* DrawingCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingCore;
+		};
+		209B36E38CEB09EDADFDC99D /* DrawingCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingCore;
+		};
+		31EA57DA452B86DF3EB8893D /* DrawingEditor */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingEditor;
+		};
+		4C721A883B19DF41DF74CC00 /* DrawingCollaboration */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingCollaboration;
+		};
+		515E248FF4E7EB7791905DEB /* DrawingCollaboration */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingCollaboration;
+		};
+		56961F95AEC3623D6F9EA830 /* DrawingAgent */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingAgent;
+		};
+		57307B036F68EB7F04E4357C /* DrawingUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingUI;
+		};
+		6DACA483F3E531FCFFF3FBC2 /* DrawingUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingUI;
+		};
+		8330A85B24EF1F4270DF67B4 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A50AC4D3D6182E7B92560E05 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+		84BE3F28E6825838E6BE5CB1 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A50AC4D3D6182E7B92560E05 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+		887695673D96ED410CCA3E95 /* DrawingDocuments */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingDocuments;
+		};
+		9703023541635B601595149E /* DrawingDocuments */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingDocuments;
+		};
+		9DDCD4E39875011145B6726F /* DrawingDocuments */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingDocuments;
+		};
+		B7C7E269CE98C0E4922D429A /* DrawingProjects */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingProjects;
+		};
+		B7FED1A497E777DAE37806CE /* DrawingRenderer */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingRenderer;
+		};
+		BA203F9C9DEEDB83F2AF4A64 /* DrawingThumbnails */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingThumbnails;
+		};
+		DBA3A85BD4B12CCBF0CCBB2B /* DrawingEditor */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingEditor;
+		};
+		EE7D38048114E3ED51218E6F /* DrawingUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingUI;
+		};
+		F97F41913DA15DD9759AC04A /* DrawingRenderer */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DrawingRenderer;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = DE816C386437BCF1328FDF56 /* Project object */;
+}

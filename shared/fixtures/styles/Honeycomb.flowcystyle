@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Honeycomb",
+  "strokeColor": "#ad6305",
+  "backgroundColor": "#ffebae",
+  "textColor": "#613509",
+  "strokeWidth": 3,
+  "strokeStyle": "solid",
+  "fillStyle": "solid",
+  "roughness": 0,
+  "rounded": false,
+  "fontFamily": 2,
+  "fontSize": 24,
+  "fontName": "Georgia",
+  "outline": [14, 0, 86, 0, 100, 50, 86, 100, 14, 100, 0, 50]
+}

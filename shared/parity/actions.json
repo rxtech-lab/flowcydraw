@@ -1,0 +1,688 @@
+[
+  {
+    "feature": "copy",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "cut",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "paste",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "copyAsPng",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "copyAsSvg",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "copyText",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "sendBackward",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "bringForward",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "sendToBack",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "bringToFront",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "copyStyles",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "selectAll",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "pasteStyles",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "gridMode",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "zenMode",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "objectsSnapMode",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "stats",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "changeStrokeColor",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "changeBackgroundColor",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "changeFillStyle",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "changeStrokeWidth",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "changeStrokeShape",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "changeSloppiness",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "changeStrokeStyle",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "changeArrowhead",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "changeArrowType",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "changeOpacity",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "changeFontSize",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "toggleCanvasMenu",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "toggleEditMenu",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "undo",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "redo",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "finalize",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "changeProjectName",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "changeExportBackground",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "changeExportEmbedScene",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "changeExportScale",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "saveToActiveFile",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "saveFileToDisk",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "loadScene",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "duplicateSelection",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "deleteSelectedElements",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "changeViewBackgroundColor",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "clearCanvas",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "zoomIn",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "zoomOut",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "resetZoom",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "zoomToFit",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "zoomToFitSelection",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "zoomToFitSelectionInViewport",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "changeFontFamily",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "changeTextAlign",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "changeVerticalAlign",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "toggleFullScreen",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "toggleShortcuts",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "group",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "ungroup",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "goToCollaborator",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "addToLibrary",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "changeRoundness",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "alignTop",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "alignBottom",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "alignLeft",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "alignRight",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "alignVerticallyCentered",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "alignHorizontallyCentered",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "distributeHorizontally",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "distributeVertically",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "flipHorizontal",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "flipVertical",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "viewMode",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "exportWithDarkMode",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "toggleTheme",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "increaseFontSize",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "decreaseFontSize",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "unbindText",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "hyperlink",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "bindText",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "unlockAllElements",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "toggleElementLock",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "toggleLinearEditor",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "toggleEraserTool",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "toggleHandTool",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "selectAllElementsInFrame",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "removeAllElementsFromFrame",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "updateFrameRendering",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "setFrameAsActiveTool",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "partial"
+  },
+  {
+    "feature": "setEmbeddableAsActiveTool",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "createContainerFromText",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "wrapTextInContainer",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "commandPalette",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "autoResize",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "elementStats",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "searchMenu",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "copyElementLink",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "linkToElement",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "cropEditor",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  },
+  {
+    "feature": "wrapSelectionInFrame",
+    "reference": "a2ec2889babf7d2295469c6d90ebe77fae57df84/packages/excalidraw/actions",
+    "drawing": "Release roadmap",
+    "web": "partial",
+    "apple": "unimplemented"
+  }
+]

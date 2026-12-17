@@ -1,0 +1,132 @@
+;FFMETADATA1
+title=First Visit | FlowcyDraw implementation plan v5
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=14833
+title=FlowcyDraw
+[CHAPTER]
+TIMEBASE=1/1000
+START=14833
+END=29292
+title=One drawing, three editors
+[CHAPTER]
+TIMEBASE=1/1000
+START=29292
+END=44375
+title=A private start
+[CHAPTER]
+TIMEBASE=1/1000
+START=44375
+END=60417
+title=A stroke you can undo
+[CHAPTER]
+TIMEBASE=1/1000
+START=60417
+END=77583
+title=When input changes
+[CHAPTER]
+TIMEBASE=1/1000
+START=77583
+END=93083
+title=Room for the drawing
+[CHAPTER]
+TIMEBASE=1/1000
+START=93083
+END=108667
+title=From words to shapes
+[CHAPTER]
+TIMEBASE=1/1000
+START=108667
+END=125417
+title=An editable answer
+[CHAPTER]
+TIMEBASE=1/1000
+START=125417
+END=143750
+title=Choosing an assistant
+[CHAPTER]
+TIMEBASE=1/1000
+START=143750
+END=162250
+title=Using Flowcy
+[CHAPTER]
+TIMEBASE=1/1000
+START=162250
+END=179250
+title=What a file remembers
+[CHAPTER]
+TIMEBASE=1/1000
+START=179250
+END=197792
+title=A safe round trip
+[CHAPTER]
+TIMEBASE=1/1000
+START=197792
+END=214375
+title=Two versions of a file
+[CHAPTER]
+TIMEBASE=1/1000
+START=214375
+END=233125
+title=Opening a room
+[CHAPTER]
+TIMEBASE=1/1000
+START=233125
+END=251375
+title=A quick way in
+[CHAPTER]
+TIMEBASE=1/1000
+START=251375
+END=268167
+title=Following an edit
+[CHAPTER]
+TIMEBASE=1/1000
+START=268167
+END=288375
+title=The missing change
+[CHAPTER]
+TIMEBASE=1/1000
+START=288375
+END=306833
+title=When edits collide
+[CHAPTER]
+TIMEBASE=1/1000
+START=306833
+END=327667
+title=Leaving the room
+[CHAPTER]
+TIMEBASE=1/1000
+START=327667
+END=346667
+title=Taking the work home
+[CHAPTER]
+TIMEBASE=1/1000
+START=346667
+END=365375
+title=Matching the ink
+[CHAPTER]
+TIMEBASE=1/1000
+START=365375
+END=385000
+title=Three kinds of proof
+[CHAPTER]
+TIMEBASE=1/1000
+START=385000
+END=405958
+title=The build order
+[CHAPTER]
+TIMEBASE=1/1000
+START=405958
+END=425458
+title=The first thirty seconds
+[CHAPTER]
+TIMEBASE=1/1000
+START=425458
+END=443292
+title=Ready to release?
+[CHAPTER]
+TIMEBASE=1/1000
+START=443292
+END=463625
+title=Back to the arrow

@@ -1,0 +1,21 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "TEAMID.app.flowcy.draw"
+        ],
+        "components": [
+          {
+            "/": "/r/*"
+          }
+        ]
+      }
+    ]
+  },
+  "appclips": {
+    "apps": [
+      "TEAMID.app.flowcy.draw.Clip"
+    ]
+  }
+}

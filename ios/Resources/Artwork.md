@@ -1,0 +1,7 @@
+# FlowcyDraw icon
+
+Built-in image generation prompts for the two transparent PNG layers in `FlowcyDraw.icon/Assets`.
+
+Use case: logo-brand. Production layer for a premium native drawing app icon. Square transparent canvas. Isolated blue loop layer only. A single loose expressive cobalt blue colored pencil stroke forming a bold swooping oval double loop ending in a short upward flick at lower right like cursive lowercase e, angled 18 degrees upwards. Broad rich blue waxy textured stroke, bright and dark blue striations, two overlapping loops with generous interior breathing room. Squat, slightly wider than tall. Center the loop, filling 78% of the square. No pencil object, no shadow. No background, letters, text, border, tile or other objects. Readable at very small sizes.
+
+Use case: logo-brand. Production layer for a premium native drawing app icon. Square transparent canvas. Isolated coral red pencil icon layer only. One chunky short sharpened coral colored wooden drawing pencil pointing diagonally down-left, graphite tip at bottom left and rounded coral end with a small metallic silver band at top right, 45 degree angle. Full pencil in view filling 80% of square. Beautiful faceted wood, tactile illustrated design, restrained glossy highlights and a subtle contact shadow. No marks or strokes. No background, letters, text, border, tile or other objects. Readable at very small sizes.

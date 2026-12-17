@@ -1,0 +1,296 @@
+name: FlowcyDraw
+options:
+  deploymentTarget:
+    macOS: "26.0"
+    iOS: "26.0"
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
+  FlowcyDrawKit:
+    path: .
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # MotionSwiftNative ships arm64 slices for macOS, iOS devices and iOS Simulator.
+    ARCHS: arm64
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: 1
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CODE_SIGN_STYLE: Automatic
+    GENERATE_INFOPLIST_FILE: YES
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_HARDENED_RUNTIME: YES
+    ASSETCATALOG_COMPILER_APPICON_NAME: FlowcyDraw
+  configs:
+    Debug:
+      CLOUD_ENABLED: NO
+    Release:
+      CLOUD_ENABLED: YES
+targetTemplates:
+  Full:
+    type: application
+    productName: FlowcyDraw
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.flowcy.draw
+        ASSETCATALOG_COMPILER_APPICON_NAME: FlowcyDraw
+        PRODUCT_NAME: FlowcyDraw
+    sources:
+      - path: FlowcyDraw
+        excludes: ["*.plist", "*.entitlements"]
+      - Resources/FlowcyDraw.icon
+      - Resources/Localization
+      - path: ../web/public/Welcome
+        type: folder
+        buildPhase: resources
+      - path: ../shared/fixtures/drawings
+        buildPhase: resources
+    dependencies:
+      - package: FlowcyDrawKit
+        product: DrawingUI
+    info:
+      path: FlowcyDraw/${target_name}-Info.plist
+      properties:
+        CloudEnabled: $(CLOUD_ENABLED)
+        CFBundleDisplayName: FlowcyDraw
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSupportsIndirectInputEvents: true
+        CFBundleURLTypes: [{CFBundleURLSchemes: [flowcydraw]}]
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        NSUbiquitousContainers:
+          iCloud.app.flowcy.draw:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: FlowcyDraw
+            NSUbiquitousContainerSupportedFolderLevels: Any
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Excalidraw Drawing
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.excalidraw.scene]
+          - CFBundleTypeName: FlowcyDraw Style
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes: [app.flowcy.draw.style]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: app.flowcy.draw.style
+            UTTypeConformsTo: [public.json]
+            UTTypeDescription: FlowcyDraw Style
+            UTTypeTagSpecification:
+              public.filename-extension: [flowcystyle]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.excalidraw.scene
+            UTTypeConformsTo: [public.json]
+            UTTypeDescription: Excalidraw Drawing
+            UTTypeTagSpecification:
+              public.filename-extension: [excalidraw]
+          - UTTypeIdentifier: com.excalidraw.library
+            UTTypeConformsTo: [public.json]
+            UTTypeDescription: Excalidraw Library
+            UTTypeTagSpecification:
+              public.filename-extension: [excalidrawlib]
+  Preview:
+    type: app-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.flowcy.draw.thumbnails
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+    sources:
+      - path: FlowcyDrawQuickLook
+        excludes: ["*.plist", "*.entitlements"]
+    dependencies:
+      - package: FlowcyDrawKit
+        product: DrawingDocuments
+      - package: FlowcyDrawKit
+        product: DrawingRenderer
+      - package: FlowcyDrawKit
+        product: DrawingCore
+    info:
+      path: FlowcyDrawQuickLook/${target_name}-Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.quicklook.thumbnail
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).Thumbnail
+          NSExtensionAttributes:
+            QLSupportedContentTypes: [com.excalidraw.scene]
+            QLThumbnailMinimumDimension: 32
+targets:
+  FlowcyDrawMac:
+    templates: [Full]
+    platform: macOS
+    sources:
+      - path: FlowcyDraw/FlowcyDrawMac.entitlements
+        buildPhase: none
+      - path: FlowcyDraw/Local.entitlements
+        buildPhase: none
+    settings:
+      configs:
+        Debug:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "-"
+          CODE_SIGN_ENTITLEMENTS: FlowcyDraw/Local.entitlements
+        Release:
+          CODE_SIGN_ENTITLEMENTS: FlowcyDraw/FlowcyDrawMac.entitlements
+    dependencies:
+      - target: QuickLookMac
+      - package: Sparkle
+        product: Sparkle
+    info:
+      properties:
+        SUEnableInstallerLauncherService: true
+        SUFeedURL: $(SPARKLE_FEED_URL)
+        SUPublicEDKey: $(SPARKLE_PUBLIC_ED_KEY)
+  # CLI agents need child processes and their own external account directories.
+  # Keep the regular app and its Quick Look extension sandboxed.
+  FlowcyDrawAgents:
+    templates: [Full]
+    platform: macOS
+    productName: FlowcyDraw Agents
+    settings:
+      base:
+        PRODUCT_NAME: FlowcyDraw Agents
+        PRODUCT_BUNDLE_IDENTIFIER: app.flowcy.draw.agents
+        ENABLE_APP_SANDBOX: NO
+        CLOUD_ENABLED: NO
+      configs:
+        Debug:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "-"
+    dependencies:
+      - package: Sparkle
+        product: Sparkle
+    info:
+      properties:
+        CFBundleDisplayName: FlowcyDraw Agents
+        LocalAgentProcesses: true
+  FlowcyDrawMobile:
+    templates: [Full]
+    platform: iOS
+    entitlements:
+      path: FlowcyDraw/${target_name}.entitlements
+      properties:
+        com.apple.developer.icloud-services: [CloudDocuments, CloudKit]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.app.flowcy.draw]
+        com.apple.developer.icloud-container-identifiers: [iCloud.app.flowcy.draw]
+        com.apple.developer.associated-domains: ["applinks:draw.flowcy.app", "appclips:draw.flowcy.app"]
+    dependencies:
+      - target: QuickLookMobile
+      - target: FlowcyDrawAppClip
+  QuickLookMac:
+    templates: [Preview]
+    platform: macOS
+    settings:
+      configs:
+        Debug:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "-"
+    entitlements:
+      path: FlowcyDrawQuickLook/Mac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+  QuickLookMobile:
+    templates: [Preview]
+    platform: iOS
+  FlowcyDrawAppClip:
+    type: application.on-demand-install-capable
+    platform: iOS
+    sources:
+      - path: FlowcyDrawAppClip
+        excludes: ["*.plist", "*.entitlements"]
+      - Resources/FlowcyDraw.icon
+      - Resources/Localization
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.flowcy.draw.Clip
+      ASSETCATALOG_COMPILER_APPICON_NAME: FlowcyDraw
+      TARGETED_DEVICE_FAMILY: "1"
+      SKIP_INSTALL: YES
+    dependencies:
+      - package: FlowcyDrawKit
+        product: DrawingCore
+      - package: FlowcyDrawKit
+        product: DrawingEditor
+      - package: FlowcyDrawKit
+        product: DrawingCollaboration
+    info:
+      path: FlowcyDrawAppClip/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes: [{CFBundleURLSchemes: [flowcydraw]}]
+        UILaunchScreen: {}
+        NSAppClip:
+          NSAppClipRequestEphemeralUserNotification: false
+          NSAppClipRequestLocationConfirmation: false
+    entitlements:
+      path: FlowcyDrawAppClip/Clip.entitlements
+      properties:
+        com.apple.developer.on-demand-install-capable: true
+        com.apple.developer.parent-application-identifiers: ["$(AppIdentifierPrefix)app.flowcy.draw"]
+        com.apple.developer.associated-domains: ["appclips:draw.flowcy.app"]
+
+
+  FlowcyDrawTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.flowcy.draw.tests
+      CODE_SIGN_IDENTITY: "-"
+      CODE_SIGN_STYLE: Manual
+    dependencies:
+      - package: FlowcyDrawKit
+        product: DrawingCore
+      - package: FlowcyDrawKit
+        product: DrawingRenderer
+      - package: FlowcyDrawKit
+        product: DrawingEditor
+      - package: FlowcyDrawKit
+        product: DrawingDocuments
+      - package: FlowcyDrawKit
+        product: DrawingProjects
+      - package: FlowcyDrawKit
+        product: DrawingThumbnails
+      - package: FlowcyDrawKit
+        product: DrawingCollaboration
+      - package: FlowcyDrawKit
+        product: DrawingAgent
+  FlowcyDrawUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.flowcy.draw.uitests
+      TEST_TARGET_NAME: FlowcyDrawMobile
+    dependencies:
+      - target: FlowcyDrawMobile
+schemes:
+  FlowcyDrawAgents:
+    build:
+      targets:
+        FlowcyDrawAgents: all
+  FlowcyDrawMac:
+    build:
+      targets:
+        FlowcyDrawMac: all
+        FlowcyDrawTests: [test]
+    test:
+      targets: [FlowcyDrawTests]
+  FlowcyDrawAppClip:
+    build:
+      targets:
+        FlowcyDrawAppClip: all
+  FlowcyDrawMobile:
+    build:
+      targets:
+        FlowcyDrawMobile: all
+        FlowcyDrawUITests: [test]
+    test:
+      targets: [FlowcyDrawUITests]
