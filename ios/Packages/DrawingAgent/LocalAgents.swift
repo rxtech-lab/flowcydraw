@@ -70,12 +70,16 @@
       }
       return list
     }
-    var name: String { clients.first { $0.id == clientID }?.name ?? String(localized: "Local") }
+    var name: String {
+      current?.name ?? clients.first { $0.id == clientID }?.name ?? String(localized: "Local")
+    }
     var notice: String? {
       guard Self.supported else {
         return String(localized: "Use FlowcyDraw Agents for local clients.")
       }
-      if (loading && current == nil) || !manager.hasLoaded { return String(localized: "Checking local agents…") }
+      if (loading && current == nil) || !manager.hasLoaded {
+        return String(localized: "Checking local agents…")
+      }
       if current == nil, let failure { return failure }
       switch manager.readiness(for: clientID).state {
       case .ready: return nil
@@ -205,12 +209,18 @@
   struct LocalOptions: View {
     let local: LocalAgents
     let manage: () -> Void
-    @State private var choosing = false
+    private static var reviewModels: Bool {
+      #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("-Review") && args.contains("-AgentModels")
+      #else
+        false
+      #endif
+    }
+    @State private var choosing = Self.reviewModels
 
     var body: some View {
-      if choosing {
-        modelList
-      } else if local.groups.isEmpty {
+      if local.groups.isEmpty {
         if local.loading || !local.manager.hasLoaded {
           ProgressView().controlSize(.small)
         } else {
@@ -218,6 +228,8 @@
             .font(.callout).foregroundStyle(.secondary)
           Button("Manage local agents", action: manage)
         }
+      } else if choosing {
+        modelList
       } else {
         settings
       }
@@ -280,34 +292,49 @@
           }.padding(.leading, 10)
         }.accessibilityHint("Back to settings")
 
-        ScrollView {
-          VStack(alignment: .leading, spacing: 1) {
-            ForEach(local.groups) { group in
-              if group.id != local.groups.first?.id {
-                Divider().padding(.horizontal, 10).padding(.vertical, 7)
-              }
-              Text(group.name).font(.subheadline.bold()).foregroundStyle(.secondary)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-              if group.models.isEmpty {
-                row(group, id: nil, title: String(localized: "Agent default"))
-              } else {
-                ForEach(group.models) { model in
-                  row(group, id: model.id, title: model.displayName)
+        ScrollViewReader { proxy in
+          ScrollView {
+            VStack(alignment: .leading, spacing: 1) {
+              ForEach(local.groups) { group in
+                if group.id != local.groups.first?.id {
+                  Divider().padding(.horizontal, 10).padding(.vertical, 7)
+                }
+                Text(group.name).font(.subheadline.bold()).foregroundStyle(.secondary)
+                  .padding(.horizontal, 10).padding(.vertical, 4)
+                if group.models.isEmpty {
+                  row(group, id: nil, title: String(localized: "Agent default"))
+                } else {
+                  ForEach(group.models) { model in
+                    row(group, id: model.id, title: model.displayName)
+                  }
                 }
               }
+              if local.loading { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
             }
-            if local.loading { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
           }
-        }.frame(maxHeight: 296).scrollBounceBehavior(.basedOnSize)
+          .defaultScrollAnchor(Self.reviewModels ? .bottom : .top)
+          .onAppear {
+            if !Self.reviewModels { proxy.scrollTo(ModelKey(agent: local.clientID, model: local.model)) }
+          }
+        }
+        .frame(height: min(296, local.groups.reduce(CGFloat.zero) { height, group in
+          height + 41 + 29 * CGFloat(max(1, group.models.count))
+        }))
+        .scrollBounceBehavior(.basedOnSize)
       }
       .buttonStyle(.plain).padding(.horizontal, -6)
+    }
+
+    private struct ModelKey: Hashable {
+      let agent: AgentClientID
+      let model: String?
     }
 
     private func row(_ group: LocalAgents.Group, id: String?, title: String) -> some View {
       ModelRow(title: title, selected: local.clientID == group.id && local.model == id) {
         local.select(group, model: id)
         choosing = false
-      }
+      }.id(ModelKey(agent: group.id, model: id))
     }
   }
 

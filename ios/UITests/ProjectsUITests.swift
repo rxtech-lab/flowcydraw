@@ -42,6 +42,45 @@ import XCTest
     add(shot)
   }
 
+  func testSelectionProperties() throws {
+    try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-AppleLanguages", "(en)", "-SkipWelcome", "-UITestLibrary", UUID().uuidString,
+    ]
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    app.launch()
+    let create = app.buttons["Start Drawing"].firstMatch
+    XCTAssertTrue(create.waitForExistence(timeout: 12))
+    create.tap()
+    let rectangle = app.buttons["rectangle"]
+    XCTAssertTrue(rectangle.waitForExistence(timeout: 8))
+    rectangle.tap()
+    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.36))
+    let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.76, dy: 0.65))
+    start.press(forDuration: 0.12, thenDragTo: end)
+    XCTAssertTrue(app.buttons["drawing-count-1"].waitForExistence(timeout: 4))
+    for label in ["Stroke #2368CC", "Fill #A5D8FF", "3 pt"] {
+      let button = app.buttons[label]
+      XCTAssertTrue(button.isHittable)
+      button.tap()
+      XCTAssertTrue(button.isSelected)
+    }
+    XCTAssertTrue(app.buttons["Rotate"].isHittable)
+    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    shot.name = "SelectedShapeProperties"
+    shot.lifetime = .keepAlways
+    add(shot)
+    app.buttons["Duplicate"].tap()
+    XCTAssertTrue(app.buttons["drawing-count-2"].waitForExistence(timeout: 4))
+    app.buttons["Delete"].tap()
+    XCTAssertTrue(app.buttons["drawing-count-1"].waitForExistence(timeout: 4))
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.60, dy: 0.5)).tap()
+    XCTAssertTrue(app.buttons["Fill #A5D8FF"].waitForExistence(timeout: 3))
+    XCTAssertTrue(app.buttons["Fill #A5D8FF"].isSelected)
+  }
+
   func testWelcomeAndFloatingInspector() async throws {
     try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
     let app = XCUIApplication()

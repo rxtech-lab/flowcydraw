@@ -412,15 +412,14 @@ public struct Board: View {
       .overlay(alignment: .bottomLeading) { if !ed.editingText { bottom.padding(12) } }
       .overlay(alignment: .topLeading) {
         if ed.properties && !ed.showingPropertiesSheet && !ed.editingText {
-          ViewThatFits(in: .vertical) {
-            inspector.fixedSize(horizontal: false, vertical: true)
-            ScrollView { inspector }
-          }
-          .frame(width: 238)
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
-          .overlay(RoundedRectangle(cornerRadius: 20).stroke(.secondary.opacity(0.16)))
-          .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
-          .padding(.top, 76).padding(.bottom, 78).padding(.leading, 14)
+          inspector.frame(width: min(252, max(0, proxy.size.width - 28)))
+            .background {
+              RoundedRectangle(cornerRadius: 22)
+                .fill(.background)
+                .shadow(color: .black.opacity(0.10), radius: 14, y: 5)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.primary.opacity(0.09)))
+            .padding(.top, 76).padding(.bottom, 78).padding(.leading, 14)
         }
       }
     }
@@ -431,7 +430,7 @@ public struct Board: View {
     .sensoryFeedback(.selection, trigger: ed.inspectorOverride)
     .sheet(isPresented: $editor.showingPropertiesSheet) {
       NavigationStack {
-        ScrollView { properties.frame(maxWidth: 320) }.frame(
+        ScrollView { PropertyControls(editor: ed).frame(maxWidth: 320) }.frame(
           maxWidth: .infinity, maxHeight: .infinity
         ).navigationTitle("Properties")
           .toolbar { Button("Done") { ed.showingPropertiesSheet = false } }
@@ -500,140 +499,24 @@ public struct Board: View {
   }
   private var inspector: some View {
     VStack(spacing: 0) {
-      HStack {
+      HStack(spacing: 9) {
+        Image(systemName: "slider.horizontal.3").foregroundStyle(.tint)
+          .accessibilityHidden(true)
         Text("Properties").font(.headline)
-        Spacer()
+        Spacer(minLength: 0)
         Button {
           editor.properties = false
         } label: {
-          Image(systemName: "sidebar.left").frame(width: 32, height: 32)
+          Image(systemName: "sidebar.left").foregroundStyle(.secondary)
+            .frame(width: 44, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel("Hide Properties")
-      }.padding(.horizontal, 16).padding(.top, 10)
-      properties
-    }
-  }
-  var properties: some View {
-    VStack(alignment: .leading, spacing: 9) {
-      ForEach(["Stroke", "Fill"], id: \.self) { name in
-        Text(LocalizedStringKey(name)).font(.caption).foregroundStyle(.secondary)
-        HStack(spacing: 0) {
-          ForEach(
-            name == "Stroke"
-              ? ["#202432", "#2368cc", "#eb6257", "#188274", "#8f59bc"]
-              : ["transparent", "#a5d8ff", "#ffc9c9", "#b2f2bb", "#e5dbff"], id: \.self
-          ) { hex in
-            Button {
-              if name == "Stroke" { editor.color = hex } else { editor.fill = hex }
-              editor.update {
-                $0.raw[name == "Stroke" ? "strokeColor" : "backgroundColor"] = .string(hex)
-              }
-            } label: {
-              Circle().fill(Color(cgColor: Ink.color(hex))).overlay(
-                Circle().stroke(.secondary.opacity(0.4))
-              ).frame(width: 26, height: 26)
-                .overlay {
-                  if hex == "transparent" {
-                    Image(systemName: "line.diagonal").foregroundStyle(.secondary)
-                  }
-                  if hex == (name == "Stroke" ? editor.color : editor.fill) {
-                    Circle().stroke(.tint, lineWidth: 2).frame(width: 33, height: 33)
-                  }
-                }.frame(maxWidth: .infinity, minHeight: 38).contentShape(Rectangle())
-            }
-          }
-        }.buttonStyle(.plain)
-      }
-      HStack {
-        ForEach([1, 2, 3, 6], id: \.self) { n in
-          Button {
-            editor.width = Double(n)
-            editor.update { $0.raw["strokeWidth"] = .number(Double(n)) }
-          } label: {
-            Capsule().frame(width: 26, height: CGFloat(n))
-              .frame(maxWidth: .infinity, minHeight: 34)
-              .background(
-                editor.width == Double(n) ? Color.indigo.opacity(0.16) : .clear,
-                in: RoundedRectangle(cornerRadius: 9)
-              )
-              .contentShape(Rectangle())
-          }.accessibilityLabel("\(n) pt")
-        }
-      }.buttonStyle(.plain)
+      }.padding(.leading, 17).padding(.trailing, 4).padding(.vertical, 4)
       Divider()
-      Toggle("Snap to grid", isOn: $editor.grid)
-      if !editor.selected.isEmpty {
-        Menu("Style") {
-          ForEach(StyleLibrary.shared.styles) { preset in
-            Button(preset.name) { editor.applyStyle(preset) }
-          }
-          Divider()
-          ForEach(["solid", "dashed", "dotted"], id: \.self) { style in
-            Button(LocalizedStringKey(style.capitalized)) {
-              editor.update { $0.raw["strokeStyle"] = .string(style) }
-            }
-          }
-          Divider()
-          ForEach(["solid", "hachure", "cross-hatch"], id: \.self) { style in
-            Button(LocalizedStringKey(style.capitalized + " fill")) {
-              editor.update { $0.raw["fillStyle"] = .string(style) }
-            }
-          }
-          Divider()
-          ForEach([0, 1, 2], id: \.self) { v in
-            Button(String(localized: "Roughness") + " " + String(v)) {
-              editor.update { $0.raw["roughness"] = .number(Double(v)) }
-            }
-          }
-          ForEach([25, 50, 75, 100], id: \.self) { v in
-            Button(String(localized: "Opacity") + " " + String(v) + "%") {
-              editor.update { $0.raw["opacity"] = .number(Double(v)) }
-            }
-          }
-        }
-        Menu("Arrange") {
-          Button("Group") { editor.group(true) }.disabled(editor.selected.count < 2)
-          Button("Ungroup") { editor.group(false) }
-          Button("Bring to Front") { editor.order(front: true) }
-          Button("Send to Back") { editor.order(front: false) }
-          Button("Lock") {
-            editor.update { $0.raw["locked"] = .flag(true) }
-            editor.selected = []
-          }
-        }
+      ViewThatFits(in: .vertical) {
+        PropertyControls(editor: editor).fixedSize(horizontal: false, vertical: true)
+        ScrollView { PropertyControls(editor: editor) }
+          .clipShape(RoundedRectangle(cornerRadius: 22))
       }
-      if editor.scene.visible.contains(where: { $0.locked }) {
-        Button("Unlock All") {
-          editor.change { s in
-            for i in s.elements.indices where s.elements[i].locked {
-              s.elements[i].raw["locked"] = .flag(false)
-              s.elements[i].touch()
-            }
-          }
-        }
-      }
-      if !editor.selected.isEmpty {
-        HStack {
-          Button {
-            editor.duplicate()
-          } label: {
-            Image(systemName: "plus.square.on.square")
-          }.keyboardShortcut("d")
-          Button {
-            editor.update { e in e.raw["angle"] = .number(e.n("angle") + .pi / 12) }
-          } label: {
-            Image(systemName: "rotate.right")
-          }
-          Button(role: .destructive) {
-            editor.update { $0.raw["isDeleted"] = .flag(true) }
-            editor.selected = []
-          } label: {
-            Image(systemName: "trash")
-          }.keyboardShortcut(.delete, modifiers: [])
-        }
-      }
-    }.padding()
-      .sensoryFeedback(.selection, trigger: editor.width)
-      .sensoryFeedback(.selection, trigger: editor.color)
-      .sensoryFeedback(.selection, trigger: editor.fill)
+    }
   }
 }

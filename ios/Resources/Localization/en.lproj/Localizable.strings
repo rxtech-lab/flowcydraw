@@ -322,3 +322,9 @@
 "Install" = "Install";
 "Design a custom shape" = "Design a custom shape";
 "Create a style preset called Honeycomb with custom hexagon shapes, golden fills and Georgia Bold text." = "Create a style preset called Honeycomb with custom hexagon shapes, golden fills and Georgia Bold text.";
+"None" = "None";
+"Mixed" = "Mixed";
+"Stroke width" = "Stroke width";
+"Rotate" = "Rotate";
+"Delete" = "Delete";
+"%@ pt" = "%@ pt";

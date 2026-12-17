@@ -322,3 +322,9 @@
 "Install" = "安装";
 "Design a custom shape" = "设计自定义形状";
 "Create a style preset called Honeycomb with custom hexagon shapes, golden fills and Georgia Bold text." = "创建并保存名为蜂巢的样式预设，使用自定义六边形、金色填充和 Georgia Bold 字体。";
+"None" = "无";
+"Mixed" = "混合";
+"Stroke width" = "描边宽度";
+"Rotate" = "旋转";
+"Delete" = "删除";
+"%@ pt" = "%@ 磅";
