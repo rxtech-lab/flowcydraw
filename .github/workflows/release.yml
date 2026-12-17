@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: create-release-${{ github.ref }}
+  group: create-release-${{ inputs.publish && github.ref || github.run_id }}
   cancel-in-progress: false
 
 jobs:
