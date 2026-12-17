@@ -28,7 +28,22 @@ On first push, [set the visibility of each new GHCR package to Public](https://d
 
 ## Kubernetes
 
-Provision the `flowcydraw` namespace with `flowcydraw-config` and `flowcydraw-tls` as described in the [deployment prerequisites](../README.md#deployment-prerequisites). Set `K8S_CONFIG_FILE_B64` to the base64 kubeconfig for this cluster. The workflow runs the version-specific migration Job and waits for completion before applying the Deployments, Services and Ingress. It waits for each rollout. Workloads use the exact release tag.
+### One-time local setup
+
+Create the `flowcydraw` namespace and provision `flowcydraw-config` locally for the migration Job and web Deployment. Configure the CI deployer in this namespace to apply the Job, Deployment, Service and Ingress and watch migration and rollout status. CI does not read or apply Kubernetes Secrets.
+
+With cert-manager and the nginx ingress controller installed, point `draw.flowcy.app` at the ingress controller and allow public HTTP traffic on port 80 for HTTP-01 validation. Apply the namespaced Let's Encrypt Issuer locally.
+
+```sh
+kubectl apply -f deploy/kubernetes/issuer.yaml
+kubectl -n flowcydraw wait --for=condition=Ready issuer/letsencrypt-prod --timeout=120s
+```
+
+When the Ingress is deployed, cert-manager requests and renews the certificate for `draw.flowcy.app` and manages the `flowcydraw-tls` Secret. Check issuance with `kubectl -n flowcydraw get certificate flowcydraw-tls`.
+
+### Release deployment
+
+Set `K8S_CONFIG_FILE_B64` to the base64 kubeconfig for the CI deployer. The workflow runs the version-specific migration Job and waits for completion before applying the Deployments, Services and Ingress. It waits for each rollout. Workloads use the exact release tag.
 
 Preview all resources without a kubeconfig or cluster access.
 

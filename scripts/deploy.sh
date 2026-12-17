@@ -14,7 +14,6 @@ if [[ ${2:-} == --dry-run ]]; then
 fi
 [[ ${2:-} == --apply ]] || exit 2
 cluster=(kubectl --namespace "$namespace")
-"${cluster[@]}" get secret flowcydraw-config flowcydraw-tls -o name
 "${cluster[@]}" apply -f - <<< "$migration"
 "${cluster[@]}" wait --for=condition=complete "job/$job" --timeout=300s
 "${cluster[@]}" apply -f - <<< "$services"
