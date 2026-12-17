@@ -4,7 +4,8 @@ permissions:
   contents: read
 jobs:
   web:
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2 provides Chromium for Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -13,11 +14,15 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: web/api/go.mod
+          cache-dependency-path: web/api/go.sum
       - run: cd web/api && go test -race ./...
       - run: cd web && npm ci && npm test && npm run typecheck && npx playwright install --with-deps chromium
       - run: make test-browser
   apple:
     runs-on: macos-26
+    env:
+      # MotionSwift's LFS files are upstream test fixtures unused by FlowcyDraw.
+      GIT_LFS_SKIP_SMUDGE: "1"
     steps:
       - uses: actions/checkout@v4
       - run: swift --version && xcodebuild -version
