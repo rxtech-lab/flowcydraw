@@ -1054,7 +1054,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
-				CODE_SIGN_ENTITLEMENTS = FlowcyDraw/FlowcyDrawMac.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "$(FLOWCY_MAC_ENTITLEMENTS)";
+				FLOWCY_MAC_ENTITLEMENTS = FlowcyDraw/FlowcyDrawMac.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = "FlowcyDraw/FlowcyDrawMac-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1063,6 +1064,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw;
 				PRODUCT_NAME = FlowcyDraw;
+				PROVISIONING_PROFILE_SPECIFIER = "$(FLOWCY_MAC_PROFILE)";
 				SDKROOT = macosx;
 			};
 			name = Release;

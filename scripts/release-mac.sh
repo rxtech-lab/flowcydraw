@@ -3,19 +3,62 @@ set -euo pipefail
 : "${DEVELOPMENT_TEAM:?Set DEVELOPMENT_TEAM}" "${DEVELOPER_ID:?Set DEVELOPER_ID}" "${NOTARY_PROFILE:?Set NOTARY_PROFILE}"
 out="$PWD/dist/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$out/stage"
-xcodebuild archive -project ios/FlowcyDraw.xcodeproj -scheme FlowcyDrawMac -configuration Release ARCHS=arm64 -archivePath "$out/Mac.xcarchive" DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" CODE_SIGN_IDENTITY="$DEVELOPER_ID" SPARKLE_FEED_URL="${SPARKLE_FEED_URL:?Set SPARKLE_FEED_URL}" SPARKLE_PUBLIC_ED_KEY="${SPARKLE_PUBLIC_ED_KEY:?Set SPARKLE_PUBLIC_ED_KEY}" CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="${MAC_PROFILE:?Set MAC_PROFILE}"
+if [[ ${VERIFY_LOCAL_ONLY:-0} == 1 ]]; then
+  settings=(CLOUD_ENABLED=NO FLOWCY_MAC_ENTITLEMENTS=FlowcyDraw/Local.entitlements)
+else
+  settings=("FLOWCY_MAC_PROFILE=${MAC_PROFILE:?Set MAC_PROFILE}")
+fi
+if [[ -n "${RELEASE_TAG:-}" ]]; then
+  settings+=("MARKETING_VERSION=${RELEASE_TAG#v}" "CURRENT_PROJECT_VERSION=${GITHUB_RUN_NUMBER:?}")
+fi
+# Only the main app uses the iCloud profile. Quick Look has its own bundle ID.
+xcodebuild archive -quiet -skipPackagePluginValidation \
+  -project ios/FlowcyDraw.xcodeproj -scheme FlowcyDrawMac -configuration Release \
+  -destination 'generic/platform=macOS' ARCHS=arm64 -archivePath "$out/Mac.xcarchive" \
+  DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" CODE_SIGN_IDENTITY="$DEVELOPER_ID" \
+  SPARKLE_FEED_URL="${SPARKLE_FEED_URL:-}" SPARKLE_PUBLIC_ED_KEY="${SPARKLE_PUBLIC_ED_KEY:-}" \
+  CODE_SIGN_STYLE=Manual \
+  "${settings[@]}"
 app="$out/stage/FlowcyDraw.app"
 ditto "$out/Mac.xcarchive/Products/Applications/FlowcyDraw.app" "$app"
 "$(dirname "$0")/check-welcome.sh" "$app"
+
+# Re-sign Sparkle's nested executables inside out, retaining Xcode's app entitlements.
+sign() {
+  codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$@"
+}
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+for helper in "$sparkle"/Versions/Current/{XPCServices/*.xpc,Updater.app,Autoupdate}; do
+  sign "$helper"
+done
+sign "$sparkle"
+codesign -d --entitlements "$out/signed.plist" --xml "$app"
+if [[ ${VERIFY_LOCAL_ONLY:-0} != 1 ]]; then
+  /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.icloud-container-identifiers:0' "$out/signed.plist" | grep -Fx iCloud.app.flowcy.draw
+  /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains' "$out/signed.plist" | grep -F applinks:draw.flowcy.app
+fi
+sign --entitlements "$out/signed.plist" "$app"
 codesign --verify --deep --strict "$app"
+
+notarize() {
+  local result="$1.notary.json"
+  xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json > "$result"
+  cat "$result"
+  if [[ $(plutil -extract status raw "$result") != Accepted ]]; then
+    xcrun notarytool log "$(plutil -extract id raw "$result")" --keychain-profile "$NOTARY_PROFILE"
+    exit 1
+  fi
+}
 ditto -c -k --keepParent "$app" "$out/application.zip"
-xcrun notarytool submit "$out/application.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+notarize "$out/application.zip"
 xcrun stapler staple "$app"
+xcrun stapler validate "$app"
+spctl -a -t execute -v "$app"
 ln -s /Applications "$out/stage/Applications"
 dmg="$out/FlowcyDraw.dmg"
 hdiutil create -srcfolder "$out/stage" -volname FlowcyDraw -format UDZO "$dmg"
 codesign -s "$DEVELOPER_ID" --timestamp "$dmg"
-xcrun notarytool submit "$dmg" --keychain-profile "$NOTARY_PROFILE" --wait
+notarize "$dmg"
 xcrun stapler staple "$dmg"
 xcrun stapler validate "$dmg"
 hdiutil verify "$dmg"
