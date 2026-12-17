@@ -1,0 +1,80 @@
+name: Publish images and deploy
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flowcydraw-production
+  cancel-in-progress: false
+
+jobs:
+  images:
+    if: "!github.event.release.prerelease"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check stable release and render manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          ./scripts/deploy.sh "$TAG" --dry-run
+      - name: Build and smoke-test release images
+        run: ./scripts/build-images.sh
+      - name: Push versioned images to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          images=$(ruby scripts/render-release.rb "$TAG" images)
+          for image in $images; do
+            docker tag "${image##*/}:ci" "$image:$TAG"
+            docker push "$image:$TAG"
+          done
+      - name: Require anonymous access before updating latest
+        run: |
+          mkdir "$RUNNER_TEMP/anonymous"
+          images=$(ruby scripts/render-release.rb "$TAG" images)
+          for image in $images; do
+            docker --config "$RUNNER_TEMP/anonymous" manifest inspect "$image:$TAG" >/dev/null || {
+              echo "::error::Check public visibility for all FlowcyDraw GHCR packages and re-run this job."
+              exit 1
+            }
+          done
+          for image in $images; do
+            docker tag "$image:$TAG" "$image:latest"
+            docker push "$image:latest"
+          done
+
+  deploy:
+    needs: images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: azure/setup-kubectl@v5
+      - name: Migrate and roll out the released version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          CONFIG: ${{ secrets.K8S_CONFIG_FILE_B64 }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          umask 077
+          export KUBECONFIG="$RUNNER_TEMP/flowcydraw.kubeconfig"
+          printf %s "${CONFIG:?Missing K8S_CONFIG_FILE_B64}" | base64 --decode > "$KUBECONFIG"
+          unset CONFIG GH_TOKEN
+          ./scripts/deploy.sh "$TAG" --apply

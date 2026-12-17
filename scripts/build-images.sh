@@ -1,33 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source_url="https://github.com/${GITHUB_REPOSITORY:-rxtech-lab/flowcydraw}"
-for service in api web; do
-  context=web
-  if [[ $service == api ]]; then context=web/api; fi
-  docker build --label "org.opencontainers.image.source=$source_url" \
-    --label "org.opencontainers.image.revision=${GITHUB_SHA:-local}" \
-    --tag "flowcydraw-$service:ci" "$context"
-done
+docker build --label "org.opencontainers.image.source=$source_url" \
+  --label "org.opencontainers.image.revision=${GITHUB_SHA:-local}" \
+  --tag flowcydraw-web:ci web
 
+name="flowcydraw-web-$$"
 network="flowcydraw-$$"
 docker network create "$network"
 cleanup() {
-  for service in api web; do
-    docker rm -f "$network-$service" || true
-  done
+  docker rm -f "$name" "$network-api" || true
   docker network rm "$network"
 }
 trap cleanup EXIT
-docker run --rm flowcydraw-api:ci migrate
-for service in api web; do
-  port=8080
-  path=/api/health
-  if [[ $service == web ]]; then port=3000; path=/; fi
-  docker run -d --name "$network-$service" --network "$network" --network-alias "$service" \
-    -p "127.0.0.1::$port" "flowcydraw-$service:ci"
-  address=$(docker port "$network-$service" "$port/tcp")
-  curl -fsS --retry 12 --retry-delay 2 --retry-connrefused "http://$address$path" -o /dev/null || {
-    docker logs "$network-$service"
+if [[ -f web/api/Dockerfile ]]; then
+  docker build --label "org.opencontainers.image.source=$source_url" \
+    --label "org.opencontainers.image.revision=${GITHUB_SHA:-local}" \
+    --tag flowcydraw-api:ci web/api
+  docker run --rm flowcydraw-api:ci migrate
+  docker run -d --name "$network-api" --network "$network" --network-alias api flowcydraw-api:ci
+else
+  docker run --rm -e LOCAL_DATABASE_PATH=/data/test.db flowcydraw-web:ci /draw/migrate
+fi
+docker run -d --name "$name" --network "$network" -e LOCAL_DATABASE_PATH=/data/test.db \
+  -p "127.0.0.1::3000" flowcydraw-web:ci
+address=$(docker port "$name" 3000/tcp)
+for path in / /api/health; do
+  curl -fsS --retry 12 --retry-delay 2 --retry-all-errors --max-time 10 "http://$address$path" -o /dev/null || {
+    docker logs "$name"
     exit 1
   }
 done

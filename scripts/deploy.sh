@@ -9,7 +9,7 @@ services=$(ruby scripts/render-release.rb "$tag" services)
 deployments=$(ruby scripts/render-release.rb "$tag" deployments)
 [[ -n "$deployments" ]]
 if [[ ${2:-} == --dry-run ]]; then
-  printf '%s\n---\n%s\n' "$migration" "$services"
+  printf '%s\n%s\n' "$migration" "$services"
   exit 0
 fi
 [[ ${2:-} == --apply ]] || exit 2
