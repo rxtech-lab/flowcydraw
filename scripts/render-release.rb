@@ -12,7 +12,7 @@ resources.each do |resource|
   next unless %w[Job Deployment].include?(resource["kind"])
   resource.dig("spec", "template", "spec", "containers").each do |container|
     image = container.fetch("image").split(":").first
-    abort "Unexpected image #{image}" unless %r{\Aghcr\.io/rxtech-lab/flowcydraw-(?:web|api)\z}.match?(image)
+    abort "Unexpected image #{image}" unless %r{\Aghcr\.io/rxtech-lab/flowcydraw-web\z}.match?(image)
     images << image
     container["image"] = "#{image}:#{tag}"
   end

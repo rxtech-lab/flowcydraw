@@ -2,8 +2,10 @@
   "name": "flowcydraw",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
-    "build": "next build --webpack",
+    "predev": "go mod download",
+    "dev": "next dev",
+    "prebuild": "go mod download",
+    "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",

@@ -1,19 +1,16 @@
-package service
+package api
 
 import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"flowcydraw/api/migrations"
+	"flowcydraw/internal/migrations"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 func opaque() string {
@@ -134,7 +131,7 @@ func TestSignedOut(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer s.DB.Close()
-	for _, path := range []string{"/api/rooms", "/api/agent/usage", "/ws/room"} {
+	for _, path := range []string{"/api/rooms", "/api/agent/usage", "/api/events", "/api/presence"} {
 		r := httptest.NewRequest("GET", path, nil)
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, r)
@@ -151,26 +148,22 @@ func TestSignedOut(t *testing.T) {
 	}
 }
 
-// A process-local account fixture for the Playwright integration suite only.
-func TestBrowserServer(t *testing.T) {
-	if os.Getenv("FLOWCY_BROWSER_FIXTURE") != "1" {
-		t.Skip("requires explicit browser integration run")
+func TestConfiguredDatabase(t *testing.T) {
+	t.Setenv("TURSO_DATABASE_URL", "libsql://your-database.turso.io")
+	t.Setenv("LOCAL_DATABASE_PATH", filepath.Join(t.TempDir(), "local.db"))
+	t.Setenv("FLOWCY_ENV", "production")
+	if server, err := OpenConfigured(); err == nil {
+		server.DB.Close()
+		t.Fatal("production must reject the development fallback")
 	}
-	s, e := Open(filepath.Join(t.TempDir(), "test.db"))
-	if e != nil {
-		t.Fatal(e)
+	t.Setenv("FLOWCY_ENV", "development")
+	server, err := OpenConfigured()
+	if err != nil {
+		t.Fatal(err)
 	}
-	s.Root = "http://localhost:3147"
-	s.user = func(r *http.Request) (string, string, error) {
-		c, e := r.Cookie("test_account")
-		if e != nil {
-			return "", "", denied
-		}
-		return c.Value, "", nil
-	}
-	srv := &http.Server{Addr: "127.0.0.1:8147", Handler: s}
-	time.AfterFunc(4*time.Minute, func() { srv.Close() })
-	if e := srv.ListenAndServe(); e != http.ErrServerClosed {
-		t.Fatal(e)
+	defer server.DB.Close()
+	var mode string
+	if err := server.DB.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("journal mode %q, error %v", mode, err)
 	}
 }

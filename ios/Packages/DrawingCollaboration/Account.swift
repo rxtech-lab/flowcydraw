@@ -87,13 +87,7 @@ extension Data {
 }
 @MainActor public final class Account: NSObject {
   public static let shared = Account()
-  public static let base: URL = {
-    #if DEBUG
-      URL(string: "http://localhost:8080")!
-    #else
-      URL(string: "https://draw.flowcy.app")!
-    #endif
-  }()
+  public static let base = web
   public static let web: URL = {
     #if DEBUG
       URL(string: "http://localhost:3000")!

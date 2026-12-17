@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { readdirSync, readFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,16 +13,23 @@ const screens = resolve(
 );
 mkdirSync(screens, { recursive: true });
 const root = "http://localhost:3147";
-const routes = [];
-async function serve(command, args, cwd) {
-  const proc = spawn(command, args, {
-    cwd,
-    env: { ...process.env, FLOWCY_BROWSER_FIXTURE: "1" },
-    stdio: ["ignore", "pipe", "pipe"],
+// Exercise the real session decoder with a fresh test key and SQLite database.
+const secret = randomBytes(32).toString("hex");
+function session(user) {
+  const iv = randomBytes(12);
+  const key = createHash("sha256").update(secret).digest();
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(Buffer.from("flowcydraw"));
+  const data = JSON.stringify({
+    User: user,
+    Exp: Math.floor(Date.now() / 1000) + 600,
   });
-  proc.stdout.on("data", (x) => process.stdout.write(x));
-  proc.stderr.on("data", (x) => process.stderr.write(x));
-  routes.push(proc);
+  return Buffer.concat([
+    iv,
+    cipher.update(data),
+    cipher.final(),
+    cipher.getAuthTag(),
+  ]).toString("base64url");
 }
 const browser = await chromium.launch({ headless: true });
 async function profile(user, welcomed = true, locale = "en-US") {
@@ -31,7 +39,9 @@ async function profile(user, welcomed = true, locale = "en-US") {
     locale,
   });
   if (user)
-    await ctx.addCookies([{ name: "test_account", value: user, url: root }]);
+    await ctx.addCookies([
+      { name: "flowcydraw", value: session(user), httpOnly: true, url: root },
+    ]);
   if (welcomed)
     await ctx.addInitScript(() => {
       localStorage.welcomed = "yes";
@@ -63,26 +73,29 @@ async function until(url) {
   throw Error("server timeout: " + url);
 }
 const owner = await profile("Mia");
+const server = spawn(
+  process.execPath,
+  ["node_modules/next/dist/bin/next", "start", "-p", "3147", "-H", "127.0.0.1"],
+  {
+    env: {
+      ...process.env,
+      FLOWCY_ENV: "test",
+      NEXT_PUBLIC_APP_URL: root,
+      SESSION_SECRET: secret,
+      TURSO_DATABASE_URL: resolve(dir, randomBytes(12).toString("hex") + ".db"),
+      REDIS_URL: "",
+    },
+    stdio: "inherit",
+  },
+);
 try {
-  await serve(
-    resolve(dir, "browser.test"),
-    ["-test.run", "^TestBrowserServer$"],
-    "api",
-  );
-  await serve(
-    "node",
-    [
-      "node_modules/next/dist/bin/next",
-      "start",
-      "-p",
-      "3147",
-      "-H",
-      "127.0.0.1",
-    ],
-    ".",
-  );
-  await until(root);
-  await until("http://127.0.0.1:8147/api/health");
+  await until(root + "/api/health");
+  assert.equal((await fetch(root + "/api/me")).status, 401);
+  assert.equal((await fetch(root + "/api/agent/usage")).status, 401);
+  const me = await fetch(root + "/api/me", {
+    headers: { Authorization: "Bearer " + session("Native") },
+  });
+  assert.deepEqual(await me.json(), { user: "Native" });
   const first = await profile(null, false);
   await first.goto(root);
   const line = first.locator('.tour-art img[src^="data:image/svg"]');
@@ -372,6 +385,14 @@ try {
   );
   await click(owner, "Share");
   await shot(owner, "share");
+  // Sequence polling can hide a broken event stream. Check delivery of the
+  // other editor's encrypted cursor through the actual Next.js connection.
+  const network = await owner.context().newCDPSession(owner);
+  await network.send("Network.enable");
+  const received = new Set();
+  network.on("Network.eventSourceMessageReceived", ({ data }) => {
+    if (data.startsWith("p:")) received.add(data.slice(2));
+  });
   await click(owner, "Start Live Collaboration");
   await owner.waitForURL("**/r/room-*");
   await owner.locator(".excalidraw canvas").first().waitFor();
@@ -388,7 +409,15 @@ try {
   await second.waitForTimeout(700);
   await draw(second);
   await second.waitForTimeout(2200);
+  const presence = second.waitForResponse("**/api/presence");
   await second.mouse.move(580, 450);
+  const response = await presence;
+  assert.equal(response.status(), 200);
+  const { body } = response.request().postDataJSON();
+  for (let i = 0; i < 50 && !received.has(body); i++)
+    await owner.waitForTimeout(100);
+  assert.ok(received.has(body), "Owner did not receive the encrypted cursor");
+  await network.detach();
   await shot(owner, "room");
   assert.equal((await getDoc(owner)).elements.length, doc.elements.length + 1);
   console.log("Encrypted invite, approval and multi-profile edit verified");
@@ -409,5 +438,5 @@ try {
   throw e;
 } finally {
   await browser.close();
-  for (const p of routes) p.kill();
+  server.kill();
 }
