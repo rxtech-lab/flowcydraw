@@ -28,7 +28,9 @@ On first push, [set the visibility of each new GHCR package to Public](https://d
 
 ## Kubernetes
 
-Provision the `flowcydraw` namespace with `flowcydraw-config` and `flowcydraw-tls` as described in the [deployment prerequisites](../README.md#deployment-prerequisites). Set `K8S_CONFIG_FILE_B64` to the base64 kubeconfig for this cluster. The workflow runs the version-specific migration Job and waits for completion before applying the Deployments, Services and Ingress. It waits for each rollout. Workloads use the exact release tag.
+Before deploying, use your local Kubernetes credentials to provision and maintain `flowcydraw-config` and `flowcydraw-tls` in the `flowcydraw` namespace. The migration Job and web Deployment reference the configuration Secret. The Ingress references the TLS Secret. CI does not read or apply either Secret.
+
+Set `K8S_CONFIG_FILE_B64` to the base64 kubeconfig for the CI deployer. The workflow runs the version-specific migration Job and waits for completion before applying the Deployments, Services and Ingress. It waits for each rollout. Workloads use the exact release tag.
 
 Preview all resources without a kubeconfig or cluster access.
 
