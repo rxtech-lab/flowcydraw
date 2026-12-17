@@ -1,0 +1,208 @@
+import CoreText
+import DrawingCore
+import DrawingRenderer
+import SwiftUI
+
+extension Editor {
+  func editSelection() {
+    let roots = scene.layout.elements.filter {
+      selected.contains($0.id) && !selected.contains($0.s("containerId"))
+    }
+    guard roots.count == 1 else { return }
+    editText(target: roots[0], at: roots[0].origin)
+  }
+
+  func editText(at point: CGPoint) {
+    let target = scene.layout.elements.last {
+      $0.bounds.insetBy(dx: -5 / zoom, dy: -5 / zoom).contains(point)
+    }
+    editText(target: target, at: point)
+  }
+
+  private func editText(target: Element?, at point: CGPoint) {
+    guard !readOnly, !interacting, target?.locked != true else { return }
+    let items = scene.layout.elements
+    var label: Element?
+    var container: Element?
+    if let target, target.kind == "text" {
+      label = target
+      container = items.first { $0.id == target.s("containerId") }
+    } else if let target, ["rectangle", "diamond", "ellipse", "arrow"].contains(target.kind) {
+      container = target
+      let linked = target.raw["boundElements"]?.items.first {
+        $0.fields["type"]?.text == "text"
+      }?.fields["id"]?.text
+      label = items.first {
+        $0.kind == "text" && ($0.s("containerId") == target.id || $0.id == linked)
+      }
+      // Some imported drawings use independent text centered over a shape.
+      // Keep that text independent when renaming it from the surrounding shape.
+      if label == nil, target.kind != "arrow" {
+        label = items.last {
+          $0.kind == "text" && $0.s("containerId").isEmpty
+            && abs($0.bounds.midX - target.bounds.midX) < 1
+            && abs($0.bounds.midY - target.bounds.midY) < 1
+        }
+        if label != nil { container = nil }
+      }
+    } else if target != nil && tool != .text {
+      return
+    }
+    guard container?.locked != true, label?.locked != true else { return }
+    var draft = label ?? Element.label("", at: point)
+    if label == nil {
+      style?.apply(to: &draft)
+      if style == nil { draft.raw["strokeColor"] = .string(color) }
+      if let container {
+        draft.raw["containerId"] = .string(container.id)
+        draft.raw["textAlign"] = .string("center")
+        draft.raw["frameId"] = container.raw["frameId"]
+        draft.raw["groupIds"] = container.raw["groupIds"]
+        let box = container.localBounds
+        var center = CGPoint(x: box.midX, y: box.midY).applying(container.transform)
+        if container.kind == "arrow" {
+          center = container.arrowLabelCenter ?? center
+        } else {
+          draft.raw["angle"] = container.raw["angle"]
+        }
+        draft.origin = CGPoint(
+          x: center.x - draft.localBounds.midX, y: center.y - draft.localBounds.midY)
+      }
+    }
+    selected = []
+    tool = .select
+    text = draft.s("originalText", draft.s("text"))
+    textDraft = draft
+  }
+
+  public func finishText(cancel: Bool = false) {
+    guard var label = textDraft else { return }
+    textDraft = nil
+    guard !cancel, !readOnly, text != label.s("originalText", label.s("text")) else { return }
+    let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let containerID = label.s("containerId")
+    let index = scene.elements.firstIndex { $0.id == label.id }
+    let parent = scene.elements.firstIndex { $0.id == containerID }
+    if let index, scene.elements[index].locked || scene.elements[index].deleted { return }
+    if let parent, scene.elements[parent].locked || scene.elements[parent].deleted { return }
+    guard index != nil || !empty else { return }
+
+    if empty {
+      label.raw["isDeleted"] = .flag(true)
+    } else {
+      label.setContent(text)
+    }
+    label.touch()
+    change { scene in
+      if let index {
+        scene.elements[index] = label
+      } else {
+        scene.elements.append(label)
+      }
+      if let parent, empty || index == nil {
+        if empty {
+          let links = scene.elements[parent].raw["boundElements"]?.items ?? []
+          scene.elements[parent].raw["boundElements"] = .array(
+            links.filter { $0.fields["id"]?.text != label.id })
+        } else {
+          scene.elements[parent].bind(to: label.id, type: "text")
+        }
+        scene.elements[parent].touch()
+      }
+    }
+  }
+}
+
+extension Element {
+  fileprivate mutating func setContent(_ value: String) {
+    let size = max(1, n("fontSize", 20))
+    let lines = value.components(separatedBy: "\n")
+    let height = size * n("lineHeight", 1.25) * Double(lines.count)
+    if s("verticalAlign") == "middle" { origin.y += (n("height") - height) / 2 }
+    if s("verticalAlign") == "bottom" { origin.y += n("height") - height }
+    if raw["autoResize"] != .flag(false) {
+      _ = Ink.registerFonts
+      let font = CTFontCreateWithName(Ink.family(self) as CFString, size, nil)
+      let width = max(
+        1,
+        lines.map { line in
+          let attributed = NSAttributedString(
+            string: line, attributes: [.init(kCTFontAttributeName as String): font])
+          return ceil(
+            CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attributed), nil, nil, nil))
+        }.max() ?? 0)
+      if s("textAlign") == "center" { origin.x += (n("width") - width) / 2 }
+      if s("textAlign") == "right" { origin.x += n("width") - width }
+      raw["width"] = .number(width)
+    }
+    raw["height"] = .number(height)
+    raw["text"] = .string(value)
+    raw["originalText"] = .string(value)
+  }
+}
+
+struct LabelEditor: View {
+  @Bindable var editor: Editor
+  let label: Element
+  @FocusState private var focused: Bool
+  @State private var selection: TextSelection?
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    GeometryReader { proxy in
+      let size = proxy.size
+      let font = min(72, max(16, label.n("fontSize", 20) * editor.zoom))
+      let alignment: TextAlignment =
+        label.s("textAlign") == "center"
+        ? .center
+        : label.s("textAlign") == "right" ? .trailing : .leading
+      let width = min(max(0, size.width - 24), max(240, label.n("width") * editor.zoom + 32))
+      let lines = editor.text.components(separatedBy: "\n").count
+      let height = min(max(44, size.height - 90), max(48, font * 1.4 * Double(lines) + 20))
+      let shift = (width - label.n("width") * editor.zoom) / 2 - 10
+      let x =
+        editor.offset.x + label.bounds.midX * editor.zoom
+        + (alignment == .center ? 0 : alignment == .leading ? shift : -shift)
+      let y = editor.offset.y + label.bounds.midY * editor.zoom
+      Color.clear.contentShape(Rectangle()).onTapGesture { editor.finishText() }
+      TextEditor(text: $editor.text, selection: $selection)
+        .accessibilityLabel("Label")
+        .font(.custom(Ink.family(label), fixedSize: font))
+        .foregroundStyle(
+          Color(cgColor: Ink.color(label.s("strokeColor", "#222222"), dark: scheme == .dark))
+        )
+        .multilineTextAlignment(alignment)
+        .scrollContentBackground(.hidden)
+        .padding(5)
+        .frame(width: width, height: height)
+        .background(
+          Color(cgColor: Ink.color(editor.scene.background, dark: scheme == .dark)),
+          in: RoundedRectangle(cornerRadius: 8)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor, lineWidth: 1.5))
+        .position(
+          x: min(size.width - width / 2 - 8, max(width / 2 + 8, x)),
+          y: min(size.height - height / 2 - 8, max(height / 2 + 68, y))
+        )
+        .focused($focused)
+        .task {
+          _ = Ink.registerFonts
+          focused = true
+          await Task.yield()
+          selection = TextSelection(range: editor.text.startIndex..<editor.text.endIndex)
+        }
+      HStack(spacing: 16) {
+        Button("Cancel") { editor.finishText(cancel: true) }
+        Button("Done") { editor.finishText() }
+          .accessibilityIdentifier("finish-label")
+          .keyboardShortcut(.return, modifiers: .command)
+          .buttonStyle(.borderedProminent)
+      }
+      .padding(10).background(.regularMaterial, in: Capsule())
+      .frame(maxWidth: .infinity).padding(.top, 8)
+    }
+    #if os(macOS)
+      .onExitCommand { editor.finishText() }
+    #endif
+  }
+}

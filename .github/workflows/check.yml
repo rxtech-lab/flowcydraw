@@ -1,18 +1,53 @@
 name: Check
-on: [push, pull_request, workflow_dispatch]
+on: [pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  web:
+    # Playwright 1.58.2 provides Chromium for Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Check local files and media tracking
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: web/api/go.mod
+          cache-dependency-path: web/api/go.sum
+      - run: cd web/api && go test -race ./...
+      - run: cd web && npm ci && npm test && npm run typecheck && npx playwright install --with-deps chromium
+      - run: make test-browser
+  apple:
+    runs-on: macos-26
+    env:
+      # MotionSwift's LFS files are upstream test fixtures unused by FlowcyDraw.
+      GIT_LFS_SKIP_SMUDGE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version && xcodebuild -version
+      - run: cd ios && swift test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+      - run: cd web && npm ci && npx playwright install chromium
+      - run: make test-visual
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: visual-comparison
+          path: .build/visual/
+      # Xcode cannot prompt for approval of SwiftTermBuildInfoPlugin on a hosted runner.
+      - run: make mac ios ios-device clip XCODEBUILD_FLAGS=-skipPackagePluginValidation
+  test:
+    needs: [web, apple]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both platform checks to pass
+        env:
+          WEB_RESULT: ${{ needs.web.result }}
+          APPLE_RESULT: ${{ needs.apple.result }}
         run: |
-          git check-ignore -q web/.env
-          git check-ignore -q web/.env.local
-          git check-ignore -q ios/.build/debug
-          git check-ignore -q motion/Plan/Library.store-wal
-          for path in motion/Plan/FlowcyDraw.mp4 motion/Plan/public/Score.wav; do
-            test "$(git check-attr filter -- "$path")" = "$path: filter: lfs"
-          done
+          test "$WEB_RESULT" = success
+          test "$APPLE_RESULT" = success

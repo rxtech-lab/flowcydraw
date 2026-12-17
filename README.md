@@ -1,0 +1,82 @@
+# FlowcyDraw
+
+Open [ios/FlowcyDraw.xcodeproj](ios/FlowcyDraw.xcodeproj) to run the native prototype. The Mac, iPhone and iPad apps use SwiftUI and a shared Swift package. The web editor uses Excalidraw with Next.js. The Go service handles account sessions, collaboration and the Flowcy proxy.
+
+[Verification and screenshots](verification/README.md) · [Compatibility inventory](shared/parity/README.md) · [Room protocol](shared/protocol/README.md) · [Live welcome composition](web/public/Welcome/src/index.tsx)
+
+## Run with Xcode
+
+Use a toolchain that supports Swift tools 6.3 and the macOS 26 and iOS 26 SDKs or newer. Xcode resolves the pinned dependencies when the project opens. The generated project and four application schemes are included.
+
+| Scheme | Destination | What to run |
+|---|---|---|
+| FlowcyDrawMac | My Mac | Run for the desktop app. Test for the shared engine and storage tests. |
+| FlowcyDrawAgents | My Mac | Opt-in Mac app for local CLI agents. Runs outside App Sandbox with its own library and without iCloud sync or bundled Quick Look. |
+| FlowcyDrawMobile | iPhone or iPad device or simulator | Run for the full mobile app. Test for drawing, restart and Agent layout. |
+| FlowcyDrawAppClip | iPhone | Build the invitation client separately. A real invitation requires signing, the associated domain and a registered Flowcy client. |
+
+FlowcyDrawMac and FlowcyDrawMobile embed Quick Look. The mobile target also embeds the App Clip. FlowcyDrawMac Debug uses local signing with the sandbox permissions in `ios/FlowcyDraw/Local.entitlements`. Debug network requests use localhost. Release uses the provisional domain `draw.flowcy.app`. Device installs and iCloud builds require your team, profiles and matching service registrations. The bundle identifiers start with `app.flowcy.draw` and the provisional container is `iCloud.app.flowcy.draw`.
+
+After skipping or completing the welcome, select **Add Folder** and choose [the three sample drawings](shared/fixtures/drawings). Opening a file in place can save subsequent edits to the source. Use **Import as Copy** to leave it independent. The Projects index, recent visits, labels and activity stay outside the drawing JSON. For a temporary sample library you can set the Debug launch argument `-Review`. Add `-Canvas` and optionally `-Agent` or `-Share` to go directly to the corresponding view. These arguments use an isolated library.
+
+Make permanent target changes in [ios/project.yml](ios/project.yml), then run `make generate` with XcodeGen. The Swift package manifest in [ios/Package.swift](ios/Package.swift) defines the nine shared modules. The full apps bundle `web/public/Welcome/src/index.tsx` and render it offline with MotionSwiftUI. The Mac and simulator builds require Apple silicon. English and Simplified Chinese follow the system or browser language.
+
+## Mac tabs
+
+Press **⌘T** to open Projects in a new tab. Choose **Open in New Tab** from a drawing’s **…** menu to keep Projects visible in the [same tab bar](verification/screenshots/mac-grouped-tabs.png). Clicking the drawing itself opens it in the current tab. Press **⌘W** to close the active tab.
+
+## Drawing styles
+
+Open **Settings → Drawing Styles** on Mac, **More → Drawing Styles** in Projects, or **File → Drawing Styles** in a native drawing. In the web editor, use the palette button. Choose a card to set the default for new shapes, text and agent flowcharts. Classic restores the original defaults. Presets are local to the app or browser. Existing drawings store the resulting Excalidraw properties, so recipients can view them without installing a preset. To restyle a selection in the native editor, use **Properties → Style**.
+
+Choose **New Style** to customize stroke, fill, roughness, corners, font, size and text color. The preview uses a three-step flowchart. You can also ask Agent to “Save a style preset called Ocean with teal outlines, pale blue fills and navy Helvetica text.” Agent saves the preset without switching your default. Select it in Drawing Styles when ready.
+
+Use the preset’s **Export** action to share a single `.flowcystyle` file. Double-click the file on a Mac with FlowcyDraw installed, open it in Files on iPhone or iPad, or use **Import** in Drawing Styles. Review the generated preview, choose whether to make it the default and select **Install Style**. Name conflicts create numbered copies. Try [Mulberry](shared/fixtures/styles/Mulberry.flowcystyle).
+
+Use **Node shape** to change rectangle nodes into hexagons, chevrons or tickets. On Mac, iPhone and iPad choose **Edit outline** to drag, add or remove points. Ask the agent to design a polygon and choose an installed font, for example “Create a Honeycomb style with hexagonal nodes and Georgia text.” Try [Honeycomb](shared/fixtures/styles/Honeycomb.flowcystyle). The optional `outline` stores 3–24 vertices as alternating x and y percentages from 0 to 100. The optional `fontName` references a locally installed font. Choose a fallback for devices missing that font. Third-party editors may show native custom nodes as rectangles and use the fallback typeface.
+
+The version 1 file is a UTF-8 JSON object limited to 16 KiB. A name has 1–48 Unicode scalars. Colors use `#RRGGBB` with `transparent` also allowed for the background. Stroke width is 1–6, roughness 0–2 and text size 12–36. Font identifiers are 1 for Virgil, 2 for Helvetica, 3 for monospace and 5 for Excalifont. The app generates the preview locally. No drawing data, embedded images or fonts are exchanged.
+
+## Run the browser and service
+
+Use Node 22, Go 1.26.3 with CGO and a C compiler, and Docker with Compose for the container workflow. The full setup command also requires Xcode and XcodeGen. A web-only checkout needs only the first three commands below.
+
+```sh
+cd web
+test -f .env || cp .env.example .env
+npm ci
+cd ..
+make dev
+```
+
+Visit [localhost:3000](http://localhost:3000). For separate processes run `make api` and `make web` in separate terminals. `make migrate` applies the embedded SQL migration. The default example database URL selects a local SQLite file. Compose uses a named volume and Redis. Personal projects and labels use IndexedDB. Open the downloaded file in Excalidraw to continue editing. For an excalidraw.com drawing stored only in that site's browser data, use **Save to disk** first.
+
+Copy real credentials only into the ignored `web/.env` for local work or deployment secrets for servers. Register `/api/callback` on the configured public origin with your OIDC provider. Set `FLOWCY_ISSUER` to override the default `https://auth.rxlab.app`. Configure `FLOWCY_BASE_URL`, client credentials and a random `SESSION_SECRET` of at least 32 bytes. Open **Agent** and click the model beside Send to choose Foundation Models (on device) or Flowcy (account and usage in the inspector header). The app sends the prompt to the selected provider and inserts editable steps if the drawing has not changed.
+
+For **Local**, run the **FlowcyDrawAgents** scheme. Open **Settings** or the inspector gear and choose **Catalog** to install Codex, Claude Code or an ACP client. **Installed** provides account management and update checks. Choose the agent and model in the composer. Reasoning and Fast mode appear when supported. Local clients run as your macOS user and can contact their own providers. Only install trusted clients. The app uses a separate cache directory for CLI requests and requests no tools. Each request starts a new turn without sharing earlier prompts across providers.
+
+## Build and verify
+
+| Command | Result |
+|---|---|
+| `make setup` | Install dependencies, initialize the environment file if absent and regenerate the Xcode project |
+| `make mac`, `make ios`, `make ios-device` | Build the unsigned Debug Mac, Debug iOS Simulator or Release iOS device app and verify the bundled MotionSwift runtime, compiler and welcome artwork |
+| `make clip` | Build the unsigned Release App Clip and check its size |
+| `make test` | Swift, TypeScript, browser library and Go race tests |
+| `make test-projects`, `make test-project-sync`, `make test-collaboration` | Focused suites for the library, metadata and rooms |
+| `make test-visual` | Compare Swift with Excalidraw in Chromium at three scales in both themes. [Review the images and limits](shared/parity/README.md#visual-regression) |
+| `make parity` | Run visual comparisons, then save edited Swift scenes and load them with the pinned React editor in Chromium |
+| `make test-browser` | Production Next.js build with Playwright and a Go test-only account fixture on ports 3147 and 8147 |
+| `make onboarding` | Validate the live welcome composition with the MotionSwift CLI |
+| `make docker` | Build the two local service images |
+| `make release-mac` | Archive, sign, notarize and validate a DMG using supplied credentials |
+
+Install Chromium first with `cd web && npx playwright install chromium`. Browser tests refresh images in `verification/screenshots`. Set `BUILD_ROOT` to an absolute path for temporary Xcode and browser outputs. Set `MOTIONSWIFT` to your CLI executable for the composition check. The browser uses the MotionSwift worker installed by `npm ci`. The original 30-second composition remains available as `Welcome`. The app plays its four scenes separately, with **Next** on slides 1–3 and **Start Drawing** on slide 4.
+
+## Deployment prerequisites
+
+The [Kubernetes manifest](deploy/kubernetes/flowcydraw.yaml) expects published images, a TLS secret, ingress, Turso, Redis and a secret named `flowcydraw-config`. Replace the example domain and Apple team placeholder in [the association file](web/public/.well-known/apple-app-site-association). Apply and verify the migration job before rolling out services. Production refuses the development SQLite fallback. Use the external host for the public URL. WebSockets and the API route to Go. Keep the account secret, database token and object store credentials server-side.
+
+Configure Developer ID, provisioning and a notary profile before using the Mac release workflow. Sparkle activates in Release with a valid public key and HTTPS feed. Check the [Sparkle sandbox configuration](https://sparkle-project.org/documentation/sandboxing/) and publish a signed appcast as part of release qualification. The Xcode Cloud scripts require a configured workflow, App Store Connect records, iCloud entitlements and the private CloudKit record type `DrawingChange` with a bytes field `payload`.
+
+The repository contains a development prototype. Read the [outstanding checks](verification/README.md#remaining-work) before using real collaboration data or distributing a build. Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

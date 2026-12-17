@@ -1,0 +1,52 @@
+{
+  "fill": {
+    "automatic-gradient": "srgb:1.00000,0.97647,0.91372,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "name": "Pencil",
+          "image-name": "Pencil.png",
+          "glass": false,
+          "hidden": false,
+          "position": {
+            "scale": 0.6,
+            "translation-in-points": [
+              124,
+              -102
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.28
+      }
+    },
+    {
+      "layers": [
+        {
+          "name": "Ink",
+          "image-name": "Ink.png",
+          "glass": false,
+          "hidden": false,
+          "position": {
+            "scale": 0.69,
+            "translation-in-points": [
+              -38,
+              87
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.04
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

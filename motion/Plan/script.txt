@@ -1,0 +1,153 @@
+FlowcyDraw
+Imagine you've drawn two boxes and an arrow on your iPad.
+You open the file on your Mac, drag one box down, and the arrow stays attached.
+That tiny movement is the test at the heart of FlowcyDraw.
+
+One drawing, three editors
+Now a colleague opens the drawing in a browser.
+She needs to change the label inside that box.
+A screenshot would look right, but she'd have to draw over it.
+The plan is to keep every part editable, all the way around that loop.
+
+A private start
+Let's follow a drawing called First Visit.
+On the Mac, you'd open a recent drawing, import a file, or start with a blank canvas.
+There's no sign-in for personal work.
+You choose where to save it, on this device or in iCloud Drive.
+
+A stroke you can undo
+On iPad, choose the pen and drag a finger across the trackpad.
+The whole line should come off with a single undo.
+Now scroll with two fingers. The canvas should move without leaving a mark.
+Pinch, and the point under your fingers should stay put as you zoom.
+
+When input changes
+What if you switch to Pencil halfway through the sketch?
+Each input carries its own position, time, and pressure when available.
+A shared editor interprets those events.
+One early test will be to interrupt a drag, open the inspector, then draw again without a stuck tool.
+
+Room for the drawing
+The controls move to make space for the work.
+A Mac window gets its own selection and undo history.
+On iPad, the assistant can sit beside the canvas.
+On iPhone, pull up a sheet to ask a question, then slide it away to draw.
+
+From words to shapes
+For First Visit, let's ask the assistant for a flowchart.
+Show someone signing in, creating a document, and sharing it with a colleague.
+The agent would create three labeled shapes, then connect them.
+Each arrow knows which two shapes it belongs to.
+
+An editable answer
+Move Share below Create. See how the connector turns with it?
+Change your mind, and you can undo that move.
+You can also undo the entire agent action in one step.
+Behind the scenes, the editor checks every proposed change against the drawing and your permissions.
+
+Choosing an assistant
+There are three planned ways to run the assistant.
+On eligible Apple devices, the first experiment is to draw two connected boxes offline.
+On a supported Mac, you could also download a complete local model.
+If it can't run, the app should explain why and leave the choice with you.
+
+Using Flowcy
+The online option is Flowcy. Signing in should bring you back to your draft.
+The panel shows usage across five hours, seven days, and thirty days.
+Choosing this provider alone sends no drawing.
+For each room request, you'd approve the readable context the remote model would receive.
+
+What a file remembers
+So what has to survive when you save First Visit?
+Inside the Excalidraw file, each shape has an identity.
+The arrow points to those identities. A seed helps reproduce each wobbly edge.
+Even properties a newer editor added need to survive the trip.
+
+A safe round trip
+First, open and save a file untouched. Then try changing just one label.
+Open the result in the original Excalidraw editor and move the box again.
+If saving would lose information, the app should protect the original, stop autosaving, and offer to save a copy.
+
+Two versions of a file
+Suppose you make a change on a flight.
+Back home, you discover another version in iCloud.
+The plan keeps both versions so you can recover the work.
+The team needs to prove that exchange with a signed Mac build and a mobile build installed through TestFlight.
+
+Opening a room
+To work together live, start a room.
+That creates a synchronized copy and leaves your private drawing alone.
+An invitation lets a colleague request access.
+After sign-in, an authorized device needs to approve the new device and deliver an encrypted copy of the room key.
+
+A quick way in
+A colleague on an iPhone could join with an App Clip.
+The idea is to keep drawing, selection, annotations, and live cursors, while leaving out the AI models.
+The initial size budget is fifteen megabytes.
+If a drawing is too complex for the clip, offer the browser editor.
+
+Following an edit
+Watch what happens when Mia moves a box.
+Her device encrypts the edit. A Go service checks her role and the key version.
+The database, Turso, gives the change a number and stores it.
+Only then does Redis spread the news to the other connected editors.
+
+The missing change
+Imagine Jake sees changes forty-one and forty-three. Where's forty-two?
+He can fetch the missing change from the permanent record, even if the room goes quiet.
+Repeated messages should have no effect.
+To test this, five simulated clients will disconnect, receive updates out of order, and compare their final drawings.
+
+When edits collide
+If Mia moves a box while Jake changes a different one, keep both edits.
+For competing changes to the same shape, the higher version wins.
+A second number breaks a tie.
+If Jake edits a deleted box offline, he can recover his work separately without bringing that box back for everyone.
+
+Leaving the room
+When someone is removed, the service should block further edits and disconnect their sessions.
+The remaining devices need a fresh key before writing resumes.
+Anything already seen can't be taken back.
+And if every device loses its keys, the server alone can't recover the drawing. Recovery needs review before launch.
+
+Taking the work home
+At the end of the session, save the room as a new drawing, or update the original.
+Check for conflicting changes before replacing anything.
+For the design team, keep an editable file.
+For a meeting, export a PDF. For the website, choose a PNG or a scalable vector image.
+
+Matching the ink
+How will the team know the native editor feels like Excalidraw?
+Freeze a reference version for the web editor and reproduce its drawing algorithms in Swift.
+Start with the same seed. Compare the paths, the doubled outlines, and the angle of the fill lines.
+Then measure where the text wraps.
+
+Three kinds of proof
+Now compare screenshots at half size, actual size, and double size.
+Repeat after reopening the file and after export.
+That's the visual check. The document check asks what stayed editable.
+The interaction check asks whether the same drag, shortcut, or undo produced the same result.
+
+The build order
+The plan divides the work into thirteen phases.
+First, get the Apple, web, and Go projects building independently.
+Test the riskiest assumptions early, including trackpad input on a real iPad.
+Then complete the engine, document handling, and platform controls before adding live rooms, the agent, and the App Clip.
+
+The first thirty seconds
+Once the editor works, a short welcome film can show it in action.
+The coral pencil draws the blue loop. A pointer sketches a shape.
+The agent adds labels. Three people finish the drawing together.
+You can skip it, replay it with captions, or follow four still illustrations with reduced motion.
+
+Ready to release?
+The Mac app needs a signed, notarized download and a verified update.
+The iPhone and iPad builds go through Xcode Cloud and TestFlight.
+For the web, restart the services during a live session and roll back a deployment.
+Every confirmed edit should still be there.
+
+Back to the arrow
+This is the implementation plan. The product and its compatibility tests are still ahead.
+The final review comes back to First Visit.
+Open it somewhere else. Change a label. Move the box.
+If the arrow follows, you've seen one small piece of what it means to keep a drawing yours.
