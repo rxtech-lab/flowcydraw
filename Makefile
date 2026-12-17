@@ -1,11 +1,11 @@
 SHELL := /bin/bash
 BUILD_ROOT ?= $(CURDIR)/.build
 APPLE = xcodebuild $(XCODEBUILD_FLAGS) -project ios/FlowcyDraw.xcodeproj -derivedDataPath "$(BUILD_ROOT)/apple" -jobs 8 ARCHS=arm64
-.PHONY: setup generate mac ios ios-device clip web api dev migrate test parity test-visual test-projects test-project-sync test-collaboration test-browser onboarding docker release-mac
+.PHONY: setup generate mac ios ios-device clip web dev migrate test parity test-visual test-projects test-project-sync test-collaboration test-browser onboarding docker release-mac
 setup:
 	cd web && { test -f .env || cp .env.example .env; }
 	cd web && npm ci
-	cd web/api && go mod download
+	cd web && go mod download
 	cd ios && swift package resolve
 	$(MAKE) generate
 generate:
@@ -24,23 +24,21 @@ clip:
 	./scripts/measure-clip.sh "$(BUILD_ROOT)/apple/Build/Products/Release-iphoneos/FlowcyDrawAppClip.app"
 web:
 	cd web && npm run dev
-api:
-	cd web/api && set -a && source ../.env && set +a && go run ./cmd/server
 dev:
 	cd web && docker compose up --build
 migrate:
-	cd web/api && set -a && source ../.env && set +a && go run ./cmd/server migrate
+	cd web && set -a && source .env && set +a && go run ./cmd/migrate
 test:
 	cd ios && swift test
 	cd web && npm run typecheck && npm test
-	cd web/api && go test -race ./...
+	cd web && go test -race ./...
 test-projects:
 	cd ios && swift test --filter 'discoveryAndReopen|editAndRestart|thousandProjectIndex|mediaAndOfflineLibrary'
 test-project-sync:
 	cd ios && swift test --filter 'syncMembership|cloudOrderAndAccountIsolation'
 test-collaboration:
 	cd ios && swift test --filter 'collaboration|browserEnvelope|roomQueue|roomUndo'
-	cd web/api && go test -race ./...
+	cd web && go test -race ./...
 	cd web && npm test
 test-visual:
 	cd web && node tests/visual.mjs "$(BUILD_ROOT)/visual"
@@ -51,8 +49,7 @@ parity: test-visual
 	FLOWCY_ROUNDTRIP="$(BUILD_ROOT)/roundtrip" $(MAKE) test-browser
 test-browser:
 	mkdir -p "$(BUILD_ROOT)/browser"
-	cd web && API_URL=http://127.0.0.1:8147 npm run build
-	cd web/api && go test -c -o "$(BUILD_ROOT)/browser/browser.test" ./internal
+	cd web && npm run build
 	cd web && TMPDIR="$(BUILD_ROOT)/browser" node tests/browser.mjs
 onboarding:
 	./scripts/welcome.sh

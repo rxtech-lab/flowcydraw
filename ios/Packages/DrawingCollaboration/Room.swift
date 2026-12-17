@@ -43,7 +43,8 @@ private struct Presence: Codable {
   var seq = -1
   var sent = 0
   var batch = 0
-  var socket: URLSessionWebSocketTask?
+  var events: Task<Void, Never>?
+  var sendingPresence = false
   var lastCursor = Date.distantPast
   let client = UUID()
   var outbox: RoomOutbox { RoomOutbox(room: room, epoch: epoch, device: device) }
@@ -120,8 +121,8 @@ private struct Presence: Codable {
       members = []
       people = [:]
     }
-    socket?.cancel(with: .goingAway, reason: nil)
-    socket = nil
+    events?.cancel()
+    events = nil
   }
   func sync() async throws {
     let state: RoomState = try await api("state")
@@ -189,34 +190,37 @@ private struct Presence: Codable {
     }
     editor?.readOnly = locked
     status = state.paused == 1 ? "Replacing key" : locked ? "View only" : "Live"
-    if socket == nil { listen() }
+    if events == nil { listen() }
   }
   func listen() {
-    var req = account.request("state")
-    var url = URLComponents(url: Account.base, resolvingAgainstBaseURL: false)!
-    url.scheme = url.scheme == "http" ? "ws" : "wss"
-    url.path = "/ws/" + room
-    url.queryItems = [.init(name: "device", value: device)]
-    req.url = url.url
-    let ws = URLSession.shared.webSocketTask(with: req)
-    socket = ws
-    ws.resume()
-    Task { [weak self] in
+    var req = account.request("events")
+    req.url = req.url?.appending(queryItems: [
+      .init(name: "room", value: room), .init(name: "device", value: device),
+    ])
+    req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+    events = Task { [weak self] in
+      defer { if !Task.isCancelled { self?.events = nil } }
       do {
-        while case .string(let line) = try await ws.receive(), let self {
-          guard line.hasPrefix("p:"),
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return }
+        for try await line in bytes.lines {
+          guard let self, !Task.isCancelled else { return }
+          let marker = "data: p:"
+          guard line.hasPrefix(marker),
             let data = try? RoomCrypto.open(
-              String(line.dropFirst(2)), key: self.key, scope: self.prefix + "presence"),
+              String(line.dropFirst(marker.count)), key: self.key, scope: self.prefix + "presence"),
             let update = try? JSONDecoder().decode(Presence.self, from: data),
             update.device != self.device
           else { continue }
           self.people[update.device] = update
         }
-      } catch { self?.socket = nil }
+      } catch {
+        // The next successful room sync reconnects the event stream.
+      }
     }
   }
   func pointer(_ p: CGPoint) {
-    guard Date().timeIntervalSince(lastCursor) > 0.05 else { return }
+    guard events != nil, !sendingPresence, Date().timeIntervalSince(lastCursor) > 0.05 else { return }
     lastCursor = Date()
     let event = Presence(
       device: device,
@@ -225,7 +229,11 @@ private struct Presence: Codable {
     if let body = try? RoomCrypto.seal(
       JSONEncoder().encode(event), key: key, scope: prefix + "presence")
     {
-      socket?.send(.string(body)) { _ in }
+      sendingPresence = true
+      Task {
+        defer { sendingPresence = false }
+        let _: Value? = try? await api("presence", ["body": .string(body)])
+      }
     }
   }
   func share() async {

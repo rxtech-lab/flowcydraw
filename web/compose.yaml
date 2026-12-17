@@ -2,17 +2,13 @@ services:
   redis:
     image: redis:7.4-alpine
     restart: unless-stopped
-  api:
-    build: api
+  web:
+    build: .
     env_file: .env
     environment:
       REDIS_URL: redis://redis:6379
     depends_on: [redis]
-    ports: ["127.0.0.1:8080:8080"]
     volumes: ["local:/data"]
-  web:
-    build: .
-    depends_on: [api]
     ports: ["127.0.0.1:3000:3000"]
 volumes:
   local: {}

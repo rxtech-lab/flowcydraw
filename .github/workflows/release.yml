@@ -1,29 +1,123 @@
-name: Publish verified Mac DMG
+name: Create Release
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: Existing release tag
-        required: true
+      next_version:
+        description: Stable version (e.g. 1.2.3). Leave blank for conventional commits.
+        type: string
+      publish:
+        description: Publish the verified DMG and trigger production deployment (main only)
+        type: boolean
+        default: false
+
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: create-release-${{ inputs.publish && github.ref || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
-  mac:
-    environment: release
-    runs-on: [self-hosted, macOS]
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
-      - run: make release-mac
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
         env:
-          DEVELOPMENT_TEAM: ${{ secrets.DEVELOPMENT_TEAM }}
+          NEXT_VERSION: ${{ inputs.next_version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: python3 scripts/release-version.py
+
+  containers:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: ./scripts/build-images.sh
+      - name: Render production manifests offline
+        run: ./scripts/deploy.sh "${{ needs.version.outputs.tag }}" --dry-run
+
+  mac:
+    needs: version
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      GIT_LFS_SKIP_SMUDGE: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: apple-actions/import-codesign-certs@v7
+        with:
+          p12-file-base64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          p12-password: ${{ secrets.P12_PASSWORD }}
+      - name: Install FlowcyDraw Developer ID profile
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          PROFILE: ${{ secrets.MACOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          if [[ -z "$PROFILE" && "$PUBLISH" == false ]]; then
+            echo "::warning::No provisioning profile. Verifying local-only signing without iCloud or Associated Domains."
+            echo "VERIFY_LOCAL_ONLY=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          : "${PROFILE:?Missing MACOS_PROVISIONING_PROFILE_BASE64}"
+          profile="$RUNNER_TEMP/FlowcyDraw.provisionprofile"
+          printf %s "$PROFILE" | base64 -D > "$profile"
+          security cms -D -i "$profile" -o "$profile.plist"
+          uuid=$(plutil -extract UUID raw "$profile.plist")
+          profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$profiles"
+          cp "$profile" "$profiles/$uuid.provisionprofile"
+          echo "MAC_PROFILE=$uuid" >> "$GITHUB_ENV"
+      - name: Configure notarization on the ephemeral runner
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PWD: ${{ secrets.APPLE_ID_PWD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcrun notarytool store-credentials flowcydraw \
+            --apple-id "$(printf %s "$APPLE_ID" | tr -d '\r\n')" \
+            --password "$(printf %s "$APPLE_ID_PWD" | tr -d '\r\n')" \
+            --team-id "$(printf %s "$APPLE_TEAM_ID" | tr -d '\r\n')"
+      - name: Archive, sign, notarize and validate app and DMG
+        env:
+          DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          DEVELOPER_ID: ${{ secrets.SIGNING_CERTIFICATE_NAME }}
+          NOTARY_PROFILE: flowcydraw
           SPARKLE_FEED_URL: ${{ vars.SPARKLE_FEED_URL }}
           SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
-          MAC_PROFILE: ${{ secrets.MAC_PROFILE }}
-          DEVELOPER_ID: ${{ secrets.DEVELOPER_ID }}
-          NOTARY_PROFILE: ${{ secrets.NOTARY_PROFILE }}
-      - run: gh release create "$TAG" dist/*/FlowcyDraw.dmg --verify-tag --generate-notes
+          RELEASE_TAG: ${{ needs.version.outputs.tag }}
+        run: make release-mac
+      - uses: actions/upload-artifact@v4
+        if: inputs.publish && github.ref == 'refs/heads/main'
+        with:
+          name: verified-dmg
+          path: dist/*/FlowcyDraw.dmg
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [version, mac, containers]
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-dmg
+      - name: Create release at the verified commit
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          # A release created with GITHUB_TOKEN cannot trigger the release workflow.
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TAG" --generate-notes --latest FlowcyDraw.dmg

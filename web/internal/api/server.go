@@ -1,4 +1,4 @@
-package service
+package api
 
 import (
 	"context"
@@ -7,28 +7,26 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"flowcydraw/api/migrations"
-	"github.com/coder/websocket"
-	_ "github.com/mattn/go-sqlite3"
-	"github.com/redis/go-redis/v9"
-	"github.com/tursodatabase/libsql-client-go/libsql"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"flowcydraw/internal/migrations"
+
+	"github.com/redis/go-redis/v9"
+	"github.com/tursodatabase/libsql-client-go/libsql"
+	_ "modernc.org/sqlite"
 )
 
 type Server struct {
-	DB       *sql.DB
-	Root     string
-	Cache    *redis.Client
-	mu       sync.Mutex
-	feeds    map[string]map[chan []byte]bool
-	draining <-chan struct{}
-	sockets  sync.WaitGroup
-	user     func(*http.Request) (string, string, error)
+	DB    *sql.DB
+	Root  string
+	Cache *redis.Client
+	mu    sync.Mutex
+	feeds map[string]map[chan []byte]bool
 }
 type Result map[string]any
 type Payload struct {
@@ -54,20 +52,20 @@ func Open(path string) (*Server, error) {
 		}
 		d = sql.OpenDB(c)
 	} else {
-		d, e = sql.Open("sqlite3", path+"?_busy_timeout=5000&_journal_mode=WAL&_txlock=immediate")
+		d, e = sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate")
 		if e != nil {
 			return nil, e
 		}
 		d.SetMaxOpenConns(1)
 	}
 	if e = migrations.Apply(d); e != nil {
+		d.Close()
 		return nil, e
 	}
 	s := &Server{DB: d, Root: os.Getenv("NEXT_PUBLIC_APP_URL"), feeds: map[string]map[chan []byte]bool{}}
 	if s.Root == "" {
 		s.Root = "http://localhost:3000"
 	}
-	s.user = s.identity
 	return s, nil
 }
 
@@ -100,7 +98,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.auth(w, r, route)
 		return
 	}
-	user, token, err := s.user(r)
+	user, token, err := s.identity(r)
 	if err != nil || user == "" {
 		http.Error(w, "Sign in required", 401)
 		return
@@ -113,8 +111,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.agent(w, r, route, token)
 		return
 	}
-	if strings.HasPrefix(route, "/ws/") {
-		s.socket(w, r, user)
+	if route == "events" || route == "presence" {
+		s.live(w, r, user, route)
 		return
 	}
 	if r.Method != "POST" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
@@ -385,16 +383,7 @@ func (s *Server) notify(room string, b []byte) {
 		s.Cache.Publish(ctx, "draw:"+room, b)
 	}
 }
-func (s *Server) WaitForSockets(ctx context.Context) {
-	done := make(chan struct{})
-	go func() { s.sockets.Wait(); close(done) }()
-	select {
-	case <-ctx.Done():
-	case <-done:
-	}
-}
-func (s *Server) Listen(ctx context.Context) {
-	s.draining = ctx.Done()
+func (s *Server) SubscribeRedis(ctx context.Context) {
 	if url := os.Getenv("REDIS_URL"); url != "" {
 		opts, e := redis.ParseURL(url)
 		if e != nil {
@@ -416,85 +405,5 @@ func (s *Server) Listen(ctx context.Context) {
 				}
 			}
 		}()
-	}
-}
-func (s *Server) socket(w http.ResponseWriter, r *http.Request, user string) {
-	s.sockets.Add(1)
-	defer s.sockets.Done()
-	if r.Header.Get("Origin") != "" && r.Header.Get("Origin") != s.Root {
-		http.Error(w, "Origin denied", 403)
-		return
-	}
-	device, room := r.URL.Query().Get("device"), strings.TrimPrefix(r.URL.Path, "/ws/")
-	check := func() (int64, bool) {
-		var seq int64
-		err := s.DB.QueryRow("SELECT r.seq FROM rooms r JOIN room_members m ON r.id=m.room_id WHERE r.id=? AND m.device=? AND m.user_id=? AND m.role!='pending' AND r.deleted IS NULL", room, device, user).Scan(&seq)
-		return seq, err == nil
-	}
-	if _, ok := check(); !ok {
-		http.Error(w, "Denied", 403)
-		return
-	}
-	c, e := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
-	if e != nil {
-		return
-	}
-	defer c.CloseNow()
-	c.SetReadLimit(4096)
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	ch := make(chan []byte, 16)
-	s.mu.Lock()
-	if s.feeds[room] == nil {
-		s.feeds[room] = map[chan []byte]bool{}
-	}
-	s.feeds[room][ch] = true
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.feeds[room], ch)
-		if len(s.feeds[room]) == 0 {
-			delete(s.feeds, room)
-		}
-		s.mu.Unlock()
-	}()
-	go func() {
-		defer cancel()
-		for {
-			_, b, err := c.Read(ctx)
-			if err != nil {
-				return
-			}
-			if sealed(string(b)) {
-				s.notify(room, append([]byte("p:"), b...))
-			}
-		}
-	}()
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
-	for {
-		var data []byte
-		select {
-		case <-ctx.Done():
-			return
-		case <-s.draining:
-			c.Close(websocket.StatusGoingAway, "Server restarting")
-			return
-		case data = <-ch:
-		case <-tick.C:
-			current, _, err := s.user(r)
-			seq, ok := check()
-			if err != nil || current != user || !ok {
-				c.Close(websocket.StatusPolicyViolation, "Access ended")
-				return
-			}
-			data = []byte(strconv.FormatInt(seq, 10))
-		}
-		wc, stop := context.WithTimeout(ctx, 2*time.Second)
-		err := c.Write(wc, websocket.MessageText, data)
-		stop()
-		if err != nil {
-			return
-		}
 	}
 }

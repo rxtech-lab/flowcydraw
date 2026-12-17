@@ -115,7 +115,8 @@ export class LiveRoom {
   state!: State;
   scene!: Scene;
   title = "";
-  socket?: WebSocket;
+  events?: EventSource;
+  sendingPresence = false;
   editor?: ExcalidrawImperativeAPI;
   client = id();
   counter = 0;
@@ -164,7 +165,7 @@ export class LiveRoom {
     );
     await this.catchUp();
     if (this.disposed) return false;
-    this.connectSocket();
+    this.connectEvents();
     this.refresh = window.setInterval(() => void this.check(), 1300);
     return true;
   }
@@ -177,7 +178,7 @@ export class LiveRoom {
         return;
       }
       this.state = state;
-      if (this.socket?.readyState === WebSocket.CLOSED) this.connectSocket();
+      if (this.events?.readyState === EventSource.CLOSED) this.connectEvents();
       await this.flush();
       if (state.seq > this.seq) await this.catchUp();
       this.notify();
@@ -200,20 +201,20 @@ export class LiveRoom {
       if (String(key).startsWith(this.room + "/" + this.me.device + "/"))
         await db.delete("queue", key);
   }
-  connectSocket() {
-    const url = new URL("/ws/" + this.room, location.href);
-    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  connectEvents() {
+    const url = new URL("/api/events", location.href);
+    url.searchParams.set("room", this.room);
     url.searchParams.set("device", this.me.device);
-    const socket = (this.socket = new WebSocket(url));
-    socket.onopen = () => {
+    const events = (this.events = new EventSource(url));
+    events.onopen = () => {
       this.status = "Live";
       this.notify();
     };
-    socket.onclose = () => {
+    events.onerror = () => {
       this.status = "Reconnecting…";
       this.notify();
     };
-    socket.onmessage = async ({ data }) => {
+    events.onmessage = async ({ data }) => {
       if (this.disposed) return;
       if (!data.startsWith("p:")) {
         if (Number(data) > this.seq)
@@ -241,24 +242,30 @@ export class LiveRoom {
   }
   async pointer(info: Collaborator) {
     if (
-      !this.socket ||
-      this.socket.readyState !== WebSocket.OPEN ||
+      this.sendingPresence ||
+      this.events?.readyState !== EventSource.OPEN ||
       Date.now() - this.last < 45
     )
       return;
     this.last = Date.now();
     const name = this.me.user.slice(0, 20);
     const color = ["#2076cd", "#d04b40", "#128063"][name.charCodeAt(0) % 3];
-    this.socket.send(
-      await seal(this.key, this.prefix + "presence", {
+    this.sendingPresence = true;
+    try {
+      const body = await seal(this.key, this.prefix + "presence", {
         device: this.me.device,
         info: {
           ...info,
           username: name,
           color: { background: color, stroke: color },
         },
-      }),
-    );
+      });
+      if (!this.disposed) await this.call("presence", { body });
+    } catch {
+      // Cursor updates are ephemeral. The room check handles access errors.
+    } finally {
+      this.sendingPresence = false;
+    }
   }
   async catchUp() {
     if (this.syncing || this.active || this.disposed) return;
@@ -404,7 +411,7 @@ export class LiveRoom {
   }
   close() {
     this.disposed = true;
-    this.socket?.close();
+    this.events?.close();
     clearInterval(this.refresh);
     this.timers.forEach((t) => clearTimeout(t));
   }

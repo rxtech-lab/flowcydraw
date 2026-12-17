@@ -138,7 +138,9 @@ targets:
           CODE_SIGN_IDENTITY: "-"
           CODE_SIGN_ENTITLEMENTS: FlowcyDraw/Local.entitlements
         Release:
-          CODE_SIGN_ENTITLEMENTS: FlowcyDraw/FlowcyDrawMac.entitlements
+          FLOWCY_MAC_ENTITLEMENTS: FlowcyDraw/FlowcyDrawMac.entitlements
+          CODE_SIGN_ENTITLEMENTS: $(FLOWCY_MAC_ENTITLEMENTS)
+          PROVISIONING_PROFILE_SPECIFIER: $(FLOWCY_MAC_PROFILE)
     dependencies:
       - target: QuickLookMac
       - package: Sparkle
