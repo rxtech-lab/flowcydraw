@@ -118,6 +118,13 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
+          # The upload wildcard preserves the timestamp directory under dist/.
+          shopt -s nullglob
+          dmgs=(*/FlowcyDraw.dmg)
+          if (( ${#dmgs[@]} != 1 )); then
+            echo "::error::Expected one verified FlowcyDraw.dmg, found ${#dmgs[@]}"
+            exit 1
+          fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "$TAG" --generate-notes --latest FlowcyDraw.dmg
+            --title "$TAG" --generate-notes --latest "${dmgs[0]}"
