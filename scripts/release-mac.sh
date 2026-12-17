@@ -23,7 +23,8 @@ app="$out/stage/FlowcyDraw.app"
 ditto "$out/Mac.xcarchive/Products/Applications/FlowcyDraw.app" "$app"
 "$(dirname "$0")/check-welcome.sh" "$app"
 
-# Re-sign Sparkle's nested executables inside out, retaining Xcode's app entitlements.
+# Retain Xcode's entitlements when re-sealing the app after nested signing.
+codesign -d --entitlements "$out/signed.plist" --xml "$app"
 sign() {
   codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$@"
 }
@@ -32,13 +33,31 @@ for helper in "$sparkle"/Versions/Current/{XPCServices/*.xpc,Updater.app,Autoupd
   sign "$helper"
 done
 sign "$sparkle"
-codesign -d --entitlements "$out/signed.plist" --xml "$app"
+
+# Apple's notary service also inspects Mach-O executables inside npm tarballs.
+tools="$app/Contents/Resources/MotionSwift_MotionCompiler.bundle/Contents/Resources/Resources/Toolchains"
+for archive in "$tools"/{esbuild,typescript-typescript}-darwin-*.tgz; do
+  unpacked=$(mktemp -d "$out/toolchain.XXXXXX")
+  tar -xzf "$archive" -C "$unpacked"
+  case "${archive##*/}" in
+    esbuild-*) binary="$unpacked/package/bin/esbuild" ;;
+    typescript-*) binary="$unpacked/package/lib/tsc" ;;
+  esac
+  echo "Signing ${archive##*/}"
+  sign "$binary"
+  codesign --verify --strict "$binary"
+  COPYFILE_DISABLE=1 tar -czf "$unpacked/signed.tgz" -C "$unpacked" package
+  mv "$unpacked/signed.tgz" "$archive"
+done
+
 if [[ ${VERIFY_LOCAL_ONLY:-0} != 1 ]]; then
   /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.icloud-container-identifiers:0' "$out/signed.plist" | grep -Fx iCloud.app.flowcy.draw
   /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains' "$out/signed.plist" | grep -F applinks:draw.flowcy.app
 fi
 sign --entitlements "$out/signed.plist" "$app"
 codesign --verify --deep --strict "$app"
+codesign -d --entitlements "$out/resealed.plist" --xml "$app"
+diff -u "$out/signed.plist" "$out/resealed.plist"
 
 notarize() {
   local result="$1.notary.json"
