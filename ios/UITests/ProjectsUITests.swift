@@ -266,6 +266,56 @@ import XCTest
 }
 
 extension ProjectsUITests {
+  func testTextBoxGestures() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["-AppleLanguages", "(en)", "-SkipWelcome", "-UITestLibrary", UUID().uuidString]
+    app.launch()
+    let create = app.buttons["Start Drawing"].firstMatch
+    XCTAssertTrue(create.waitForExistence(timeout: 12))
+    create.tap()
+    let tool = app.buttons["text"].firstMatch
+    XCTAssertTrue(tool.waitForExistence(timeout: 8))
+    if !tool.isHittable { app.buttons["rectangle"].firstMatch.swipeLeft() }
+    tool.tap()
+    let pad = UIDevice.current.userInterfaceIdiom == .pad
+    let start = app.coordinate(withNormalizedOffset: CGVector(dx: pad ? 0.45 : 0.16, dy: 0.42))
+    let end = start.withOffset(CGVector(dx: 218, dy: 0))
+    start.press(forDuration: 0.12, thenDragTo: end)
+    let input = app.textViews.firstMatch
+    XCTAssertTrue(input.waitForExistence(timeout: 4))
+    let onboarding = app.buttons["Continue"].firstMatch
+    if onboarding.waitForExistence(timeout: 2) { onboarding.tap() }
+    let text = "Hello world from the drawing board"
+    input.typeText(text)
+    XCTAssertEqual(input.frame.width, 228, accuracy: 8)
+    func capture(_ name: String) {
+      let shot = XCTAttachment(screenshot: app.screenshot())
+      shot.name = name
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+    capture("TextEditing")
+    app.buttons["finish-label"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["drawing-count-1"].waitForExistence(timeout: 5))
+    capture("TextBox")
+    let side = end.withOffset(CGVector(dx: 6, dy: 25))
+    side.press(forDuration: 0.12, thenDragTo: side.withOffset(CGVector(dx: -80, dy: 0)))
+    capture("TextWrapped")
+    let corner = end.withOffset(CGVector(dx: -74, dy: -6))
+    corner.press(forDuration: 0.12, thenDragTo: corner.withOffset(CGVector(dx: 80, dy: -36)))
+    capture("TextScaled")
+    start.withOffset(CGVector(dx: 50, dy: 20)).doubleTap()
+    XCTAssertTrue(input.waitForExistence(timeout: 4))
+    XCTAssertEqual(input.value as? String, text)
+    XCTAssertEqual(input.frame.width, 228, accuracy: 10)
+    let unbroken = "Hello world\nABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+    input.typeText(unbroken)
+    capture("TextLongEditing")
+    app.buttons["finish-label"].firstMatch.tap()
+    XCTAssertTrue(input.waitForNonExistence(timeout: 4))
+    capture("TextLong")
+  }
+
   func testDoubleTapLabel() throws {
     let app = XCUIApplication()
     app.launchArguments = ["-SkipWelcome", "-UITestLibrary", UUID().uuidString]

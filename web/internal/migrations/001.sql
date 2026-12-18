@@ -16,4 +16,5 @@ CREATE TABLE IF NOT EXISTS user_metadata_keys(user_id TEXT,id TEXT,body TEXT,rev
 CREATE TABLE IF NOT EXISTS user_project_preferences(user_id TEXT,id TEXT,body TEXT,rev INTEGER,PRIMARY KEY(user_id,id));
 CREATE INDEX IF NOT EXISTS user_rooms ON room_members(user_id,device);
 CREATE TABLE IF NOT EXISTS exchanges(code TEXT PRIMARY KEY,proof TEXT,session TEXT,expiry INTEGER);
+CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,body TEXT NOT NULL,updated INTEGER NOT NULL,expires INTEGER NOT NULL,refreshing_until INTEGER NOT NULL DEFAULT 0);
 INSERT OR IGNORE INTO schema_migrations VALUES(1);

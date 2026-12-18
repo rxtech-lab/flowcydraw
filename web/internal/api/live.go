@@ -12,7 +12,8 @@ import (
 
 // Next Go routes support streaming HTTP but cannot upgrade to WebSockets.
 // Send only refresh hints and encrypted cursors. Read membership using state.
-func (s *Server) live(w http.ResponseWriter, r *http.Request, user, route string) {
+func (s *Server) live(w http.ResponseWriter, r *http.Request, session Session, route string) {
+	user := session.User
 	if origin := r.Header.Get("Origin"); origin != "" && origin != s.Root {
 		http.Error(w, "Origin denied", http.StatusForbidden)
 		return
@@ -81,11 +82,12 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request, user, route string
 			return
 		case data = <-ch:
 		case <-tick.C:
-			current, err := s.identity(r)
+			current, err := s.verifyLiveSession(r, session)
 			seq, checkErr := check()
 			if err != nil || current.User != user || checkErr != nil {
 				return
 			}
+			session = current
 			data = []byte(strconv.FormatInt(seq, 10))
 		}
 	}

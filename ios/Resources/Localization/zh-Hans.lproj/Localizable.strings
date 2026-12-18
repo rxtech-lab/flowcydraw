@@ -1,4 +1,5 @@
 " copy" = " 副本";
+"Auto width" = "自动宽度";
 "A room uses a separate copy of your drawing. Your original stays here." = "协作房间使用独立副本，原图保留在这里。";
 "Add (%lld)" = "添加（%lld）";
 "Add Folder" = "添加文件夹";

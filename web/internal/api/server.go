@@ -30,6 +30,9 @@ type Server struct {
 	accessVerifier *oidc.IDTokenVerifier
 	mu             sync.Mutex
 	feeds          map[string]map[chan []byte]bool
+	refreshMu      sync.Mutex
+	refreshing     map[string]*refreshCall
+	endpoints      map[string]string
 }
 type Result map[string]any
 type Payload struct {
@@ -112,10 +115,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.auth(w, r, route)
 		return
 	}
-	session, err := s.identity(r)
+	session, err := s.authenticate(w, r)
 	user := session.User
 	if err != nil || user == "" {
-		http.Error(w, "Sign in required", 401)
+		if errors.Is(err, errRefreshTransient) {
+			http.Error(w, "Account provider unavailable", http.StatusServiceUnavailable)
+		} else {
+			http.Error(w, "Sign in required", http.StatusUnauthorized)
+		}
 		return
 	}
 	if route == "me" {
@@ -127,11 +134,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(route, "agent/") {
-		s.agent(w, r, route, session.Access)
+		s.agent(w, r, route, session)
 		return
 	}
 	if route == "events" || route == "presence" {
-		s.live(w, r, user, route)
+		s.live(w, r, session, route)
 		return
 	}
 	if r.Method != "POST" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {

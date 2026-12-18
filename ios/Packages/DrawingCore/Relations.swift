@@ -125,6 +125,9 @@ extension Scene {
       guard old != elements[i] else { continue }
       let w = elements[i].n("width"), h = elements[i].n("height")
       elements[i].touch()
+      guard old.localBounds != elements[i].localBounds || old.origin != elements[i].origin else {
+        continue
+      }
       transforms[old.id] = old.transform.inverted()
         .concatenating(.init(scaleX: w / old.n("width"), y: h / old.n("height")))
         .concatenating(elements[i].transform)

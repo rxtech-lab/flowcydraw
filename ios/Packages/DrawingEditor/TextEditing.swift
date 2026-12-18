@@ -160,7 +160,7 @@ extension Editor {
   public func finishText(cancel: Bool = false) {
     guard var label = textDraft else { return }
     textDraft = nil
-    guard !cancel, !readOnly, text != label.s("originalText", label.s("text")) else { return }
+    guard !cancel, !readOnly else { return }
     let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     let containerID = label.s("containerId")
     let index = scene.elements.firstIndex { $0.id == label.id }
@@ -168,6 +168,14 @@ extension Editor {
     if let index, scene.elements[index].locked || scene.elements[index].deleted { return }
     if let parent, scene.elements[parent].locked || scene.elements[parent].deleted { return }
     guard index != nil || !empty else { return }
+    if !empty && label.standaloneText { selected = [label.id] }
+    guard text != label.s("originalText", label.s("text")) else { return }
+    if index != nil, label.standaloneText, !empty, !label.localBounds.isEmpty {
+      change { scene in
+        scene.resize([label.id]) { $0.setContent(text) }
+      }
+      return
+    }
 
     if empty {
       label.raw["isDeleted"] = .flag(true)
@@ -192,15 +200,15 @@ extension Editor {
         scene.elements[parent].touch()
       }
     }
-    if !empty && label.standaloneText { selected = [label.id] }
   }
 }
 
 extension Element {
   // Core Text reports UTF-16 offsets. Keep hard breaks (including empty lines)
   // separate so soft breaks can be discarded on the next resize or edit.
-  func displayLines(_ value: String, font: CTFont) -> [String] {
-    let paragraphs = value.components(separatedBy: "\n")
+  private func displayLines(_ value: String, font: CTFont) -> [String] {
+    let paragraphs = value.replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n")
     guard raw["autoResize"] == .flag(false) else { return paragraphs }
     let width = max(1, n("width"))
     return paragraphs.flatMap { paragraph -> [String] in
@@ -259,23 +267,30 @@ struct LabelEditor: View {
   @State private var selection: TextSelection?
   @Environment(\.colorScheme) private var scheme
 
+  private var preview: Element {
+    var draft = label
+    draft.setContent(editor.text)
+    return draft
+  }
+
   var body: some View {
     GeometryReader { proxy in
       let size = proxy.size
       let fixed = label.raw["autoResize"] == .flag(false)
       let available = max(1, size.width - 44)
-      let scale = fixed ? min(editor.zoom, available / max(1, label.n("width"))) : editor.zoom
-      let font = max(fixed ? 1 : 16, min(72, label.n("fontSize", 20) * scale))
+      let draft = preview
+      let pointSize = max(1, label.n("fontSize", 20))
+      let fit = available / max(1, draft.n("width"))
+      let font = max(12, min(72, pointSize * (fixed ? min(editor.zoom, fit) : editor.zoom)))
+      let scale = font / pointSize
       let alignment: TextAlignment =
         label.s("textAlign") == "center"
         ? .center
         : label.s("textAlign") == "right" ? .trailing : .leading
       // The native text view adds 5 points of line padding inside each edge.
-      let contentWidth = fixed ? label.n("width") * scale : min(available, max(220, label.n("width") * scale))
+      let contentWidth = min(available, max(fixed ? font : 220, draft.n("width") * scale))
       let width = contentWidth + 20
-      let lines = label.displayLines(editor.text, font: CTFontCreateWithName(
-        Ink.family(label) as CFString, label.n("fontSize", 20), nil)).count
-      let height = min(max(44, size.height - 90), max(48, font * 1.4 * Double(lines) + 28))
+      let height = min(max(44, size.height - 90), max(48, draft.n("height") * scale * 1.12 + 28))
       let shift = (width - label.n("width") * editor.zoom) / 2 - 10
       let x =
         editor.offset.x + label.bounds.midX * editor.zoom
