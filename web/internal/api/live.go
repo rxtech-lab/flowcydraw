@@ -1,7 +1,9 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -9,8 +11,9 @@ import (
 )
 
 // Next Go routes support streaming HTTP but cannot upgrade to WebSockets.
-// Only sequence hints and encrypted cursors travel on this transient feed.
-func (s *Server) live(w http.ResponseWriter, r *http.Request, user, route string) {
+// Send only refresh hints and encrypted cursors. Read membership using state.
+func (s *Server) live(w http.ResponseWriter, r *http.Request, session Session, route string) {
+	user := session.User
 	if origin := r.Header.Get("Origin"); origin != "" && origin != s.Root {
 		http.Error(w, "Origin denied", http.StatusForbidden)
 		return
@@ -28,14 +31,18 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request, user, route string
 		}
 		p.Device, p.Room = r.URL.Query().Get("device"), r.URL.Query().Get("room")
 	}
-	check := func() (int64, bool) {
+	check := func() (int64, error) {
 		var seq int64
 		err := s.DB.QueryRowContext(r.Context(), "SELECT r.seq FROM rooms r JOIN room_members m ON r.id=m.room_id WHERE r.id=? AND m.device=? AND m.user_id=? AND m.role!='pending' AND r.deleted IS NULL", p.Room, p.Device, user).Scan(&seq)
-		return seq, err == nil
+		return seq, err
 	}
-	seq, ok := check()
-	if !ok {
-		http.Error(w, "Denied", http.StatusForbidden)
+	seq, err := check()
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			http.Error(w, "Denied", http.StatusForbidden)
+		} else {
+			http.Error(w, "Database unavailable", http.StatusServiceUnavailable)
+		}
 		return
 	}
 	if route == "presence" {
@@ -75,11 +82,12 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request, user, route string
 			return
 		case data = <-ch:
 		case <-tick.C:
-			current, _, err := s.identity(r)
-			seq, ok := check()
-			if err != nil || current != user || !ok {
+			current, err := s.verifyLiveSession(r, session)
+			seq, checkErr := check()
+			if err != nil || current.User != user || checkErr != nil {
 				return
 			}
+			session = current
 			data = []byte(strconv.FormatInt(seq, 10))
 		}
 	}

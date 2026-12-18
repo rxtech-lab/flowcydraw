@@ -4,6 +4,66 @@ import DrawingRenderer
 import SwiftUI
 
 extension Editor {
+  /// Use the same order for the agent's context and its replacements. Resolve each
+  /// text element once, even when both the shape and its text are selected.
+  private var selectedLabelElements: [Element] {
+    guard !selected.isEmpty, !interacting, !scene.protectedFile else { return [] }
+    let items = scene.layout.elements
+    let labels = items.filter {
+      guard $0.kind == "text" else { return false }
+      let parent = $0.s("containerId")
+      return selected.contains($0.id) || (!parent.isEmpty && selected.contains(parent))
+    }
+    return labels.sorted {
+      let a = $0.bounds, b = $1.bounds
+      return a.midX == b.midX ? a.midY < b.midY : a.midX < b.midX
+    }
+  }
+
+  /// The kind of each selected element, such as rectangle or text, for the agent's context.
+  /// Labels inside a selected shape count as part of that shape.
+  public var selectedKinds: [String] {
+    guard !interacting, !scene.protectedFile else { return [] }
+    return scene.visible.filter {
+      selected.contains($0.id) && !selected.contains($0.s("containerId"))
+    }.map(\.kind)
+  }
+
+  public var selectedLabels: [String] {
+    selectedLabelElements.prefix(12).map { String($0.s("originalText", $0.s("text")).prefix(40)) }
+  }
+
+  public func renameSelectedLabels(_ values: [String]) throws {
+    guard !readOnly, !interacting, !scene.protectedFile else { throw DrawingError.changed }
+    let labels = selectedLabelElements
+    let unlocked = Set(scene.elements.lazy.filter { !$0.locked && !$0.deleted }.map(\.id))
+    guard (1...12).contains(values.count), labels.count == values.count,
+      values.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 40 }),
+      labels.allSatisfy({ label in
+        let parent = label.s("containerId")
+        return !label.locked && (parent.isEmpty || unlocked.contains(parent))
+      })
+    else { throw LabelSelectionError() }
+
+    let replacements = Dictionary(uniqueKeysWithValues: zip(labels.map(\.id), values))
+    change { scene in
+      for i in scene.elements.indices {
+        let label = scene.elements[i]
+        guard let value = replacements[label.id],
+          value != label.s("originalText", label.s("text"))
+        else { continue }
+        scene.elements[i].setContent(value)
+        scene.elements[i].touch()
+      }
+    }
+  }
+
+  private struct LabelSelectionError: LocalizedError {
+    var errorDescription: String? {
+      String(localized: "Select one unlocked label for each replacement.")
+    }
+  }
+
   func editSelection() {
     let roots = scene.layout.elements.filter {
       selected.contains($0.id) && !selected.contains($0.s("containerId"))
@@ -14,12 +74,27 @@ extension Editor {
 
   func editText(at point: CGPoint) {
     let target = scene.layout.elements.last {
-      $0.bounds.insetBy(dx: -5 / zoom, dy: -5 / zoom).contains(point)
+      $0.hitBoxContains(point, zoom: zoom)
     }
     editText(target: target, at: point)
   }
 
-  private func editText(target: Element?, at point: CGPoint) {
+  func editText(in box: CGRect) {
+    editText(target: nil, at: box.origin, width: box.width)
+  }
+
+  func setAutoWidth(_ enabled: Bool) {
+    let ids = selected
+    change { scene in
+      scene.resize(ids) { label in
+        guard label.standaloneText else { return }
+        label.raw["autoResize"] = .flag(enabled)
+        label.setContent(label.s("originalText", label.s("text")))
+      }
+    }
+  }
+
+  private func editText(target: Element?, at point: CGPoint, width: Double? = nil) {
     guard !readOnly, !interacting, target?.locked != true else { return }
     let items = scene.layout.elements
     var label: Element?
@@ -67,6 +142,13 @@ extension Editor {
         }
         draft.origin = CGPoint(
           x: center.x - draft.localBounds.midX, y: center.y - draft.localBounds.midY)
+      } else {
+        draft.raw["verticalAlign"] = .string("top")
+        draft.raw["height"] = .number(draft.n("fontSize", 20) * draft.n("lineHeight", 1.25))
+        if let width {
+          draft.raw["width"] = .number(width)
+          draft.raw["autoResize"] = .flag(false)
+        }
       }
     }
     selected = []
@@ -78,7 +160,7 @@ extension Editor {
   public func finishText(cancel: Bool = false) {
     guard var label = textDraft else { return }
     textDraft = nil
-    guard !cancel, !readOnly, text != label.s("originalText", label.s("text")) else { return }
+    guard !cancel, !readOnly else { return }
     let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     let containerID = label.s("containerId")
     let index = scene.elements.firstIndex { $0.id == label.id }
@@ -86,6 +168,14 @@ extension Editor {
     if let index, scene.elements[index].locked || scene.elements[index].deleted { return }
     if let parent, scene.elements[parent].locked || scene.elements[parent].deleted { return }
     guard index != nil || !empty else { return }
+    if !empty && label.standaloneText { selected = [label.id] }
+    guard text != label.s("originalText", label.s("text")) else { return }
+    if index != nil, label.standaloneText, !empty, !label.localBounds.isEmpty {
+      change { scene in
+        scene.resize([label.id]) { $0.setContent(text) }
+      }
+      return
+    }
 
     if empty {
       label.raw["isDeleted"] = .flag(true)
@@ -114,15 +204,44 @@ extension Editor {
 }
 
 extension Element {
-  fileprivate mutating func setContent(_ value: String) {
+  // Core Text reports UTF-16 offsets. Keep hard breaks (including empty lines)
+  // separate so soft breaks can be discarded on the next resize or edit.
+  private func displayLines(_ value: String, font: CTFont) -> [String] {
+    let paragraphs = value.replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n")
+    guard raw["autoResize"] == .flag(false) else { return paragraphs }
+    let width = max(1, n("width"))
+    return paragraphs.flatMap { paragraph -> [String] in
+      guard !paragraph.isEmpty else { return [""] }
+      let string = paragraph as NSString
+      let typesetter = CTTypesetterCreateWithAttributedString(NSAttributedString(
+        string: paragraph, attributes: [.init(kCTFontAttributeName as String): font]))
+      var lines = [String]()
+      var start = 0
+      while start < string.length {
+        let count = CTTypesetterSuggestLineBreak(typesetter, start, width)
+        let last = start + max(1, count) - 1
+        let end = NSMaxRange(string.rangeOfComposedCharacterSequence(at: last))
+        var line = string.substring(with: NSRange(location: start, length: end - start))
+        if end < string.length {
+          while line.last == " " { line.removeLast() }
+        }
+        lines.append(line)
+        start = end
+      }
+      return lines
+    }
+  }
+
+  mutating func setContent(_ value: String) {
     let size = max(1, n("fontSize", 20))
-    let lines = value.components(separatedBy: "\n")
+    _ = Ink.registerFonts
+    let font = CTFontCreateWithName(Ink.family(self) as CFString, size, nil)
+    let lines = displayLines(value, font: font)
     let height = size * n("lineHeight", 1.25) * Double(lines.count)
     if s("verticalAlign") == "middle" { origin.y += (n("height") - height) / 2 }
     if s("verticalAlign") == "bottom" { origin.y += n("height") - height }
     if raw["autoResize"] != .flag(false) {
-      _ = Ink.registerFonts
-      let font = CTFontCreateWithName(Ink.family(self) as CFString, size, nil)
       let width = max(
         1,
         lines.map { line in
@@ -136,7 +255,7 @@ extension Element {
       raw["width"] = .number(width)
     }
     raw["height"] = .number(height)
-    raw["text"] = .string(value)
+    raw["text"] = .string(lines.joined(separator: "\n"))
     raw["originalText"] = .string(value)
   }
 }
@@ -148,22 +267,36 @@ struct LabelEditor: View {
   @State private var selection: TextSelection?
   @Environment(\.colorScheme) private var scheme
 
+  private var preview: Element {
+    var draft = label
+    draft.setContent(editor.text)
+    return draft
+  }
+
   var body: some View {
     GeometryReader { proxy in
       let size = proxy.size
-      let font = min(72, max(16, label.n("fontSize", 20) * editor.zoom))
+      let fixed = label.raw["autoResize"] == .flag(false)
+      let available = max(1, size.width - 44)
+      let draft = preview
+      let pointSize = max(1, label.n("fontSize", 20))
+      let fit = available / max(1, draft.n("width"))
+      let font = max(12, min(72, pointSize * (fixed ? min(editor.zoom, fit) : editor.zoom)))
+      let scale = font / pointSize
       let alignment: TextAlignment =
         label.s("textAlign") == "center"
         ? .center
         : label.s("textAlign") == "right" ? .trailing : .leading
-      let width = min(max(0, size.width - 24), max(240, label.n("width") * editor.zoom + 32))
-      let lines = editor.text.components(separatedBy: "\n").count
-      let height = min(max(44, size.height - 90), max(48, font * 1.4 * Double(lines) + 20))
+      // The native text view adds 5 points of line padding inside each edge.
+      let contentWidth = min(available, max(fixed ? font : 220, draft.n("width") * scale))
+      let width = contentWidth + 20
+      let height = min(max(44, size.height - 90), max(48, draft.n("height") * scale * 1.12 + 28))
       let shift = (width - label.n("width") * editor.zoom) / 2 - 10
       let x =
         editor.offset.x + label.bounds.midX * editor.zoom
         + (alignment == .center ? 0 : alignment == .leading ? shift : -shift)
-      let y = editor.offset.y + label.bounds.midY * editor.zoom
+      let y = editor.offset.y + (label.s("verticalAlign") == "top"
+        ? label.bounds.minY * editor.zoom + height / 2 - 13 : label.bounds.midY * editor.zoom)
       Color.clear.contentShape(Rectangle()).onTapGesture { editor.finishText() }
       TextEditor(text: $editor.text, selection: $selection)
         .accessibilityLabel("Label")

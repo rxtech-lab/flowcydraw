@@ -239,8 +239,8 @@ public struct Scene: Sendable, Equatable {
     var previous: Int?
     for (i, title) in labels.prefix(12).enumerated() {
       let p = CGPoint(x: x, y: start.y)
-      let text = String(title.prefix(30))
-      let width = style.map { max(172, Double(text.count * $0.fontSize) * 0.95 + 24) } ?? 172
+      let text = String(title.prefix(40))
+      let width = max(172, Double(text.count * (style?.fontSize ?? 20)) * 0.95 + 24)
       x += width + 62
       var box = Element(
         kind: "rectangle", at: p, size: CGSize(width: width, height: 84),
@@ -275,24 +275,17 @@ public struct Scene: Sendable, Equatable {
       if moving.contains(e.id) {
         e.origin.x += delta.x
         e.origin.y += delta.y
-      } else if e.kind == "arrow", e.points.count >= 2 {
+      } else if e.kind == "arrow" || e.kind == "line", e.points.count >= 2 {
         let start = moving.contains(e.raw["startBinding"]?.fields["elementId"]?.text ?? "")
         let end = moving.contains(e.raw["endBinding"]?.fields["elementId"]?.text ?? "")
         guard start || end else { continue }
-        var ps = e.points
-        if start {
-          e.origin.x += delta.x
-          e.origin.y += delta.y
-          for j in 1..<ps.count {
-            ps[j].x -= delta.x
-            ps[j].y -= delta.y
-          }
+        let endpoints = e.endpoints
+        for i in endpoints.indices where i == 0 ? start : end {
+          let p = endpoints[i]
+          e.moveEndpoint(i, to: CGPoint(x: p.x + delta.x, y: p.y + delta.y))
         }
-        if end {
-          ps[ps.count - 1].x += delta.x
-          ps[ps.count - 1].y += delta.y
-        }
-        e.points = ps
+        elements[i] = e
+        continue
       } else {
         continue
       }

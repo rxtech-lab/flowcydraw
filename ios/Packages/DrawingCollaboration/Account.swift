@@ -1,9 +1,8 @@
-import AuthenticationServices
 import CryptoKit
 import DrawingCore
 import Foundation
 import Security
-import SwiftUI
+import RxAuthSwift
 
 public enum RoomCrypto {
   public static func seal(_ bytes: Data, key: SymmetricKey, scope: String) throws -> String {
@@ -63,31 +62,30 @@ enum Secrets {
     guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess else { return nil }
     return item as? Data
   }
-  static func set(_ account: String, _ bytes: Data) throws {
+  static func add(_ account: String, _ bytes: Data) throws {
     var q = attrs(account)
     let changes =
       [
         kSecValueData as String: bytes,
         kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
       ] as [String: Any]
-    let result = SecItemUpdate(q as CFDictionary, changes as CFDictionary)
-    if result == errSecSuccess { return }
     q.merge(changes) { _, b in b }
-    guard result == errSecItemNotFound, SecItemAdd(q as CFDictionary, nil) == errSecSuccess else {
+    // A temporarily inaccessible item must never be overwritten with a new device key.
+    guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else {
       throw DrawingError.permission
     }
   }
 }
-extension Data {
-  var baseURL64: String {
-    base64EncodedString().replacingOccurrences(of: "/", with: "_").replacingOccurrences(
-      of: "+", with: "-"
-    ).replacingOccurrences(of: "=", with: "")
-  }
-}
-@MainActor public final class Account: NSObject {
-  public static let shared = Account()
-  public static let base = web
+@MainActor public final class Account {
+  public static let shared: Account = {
+    #if DEBUG
+      let arguments = ProcessInfo.processInfo.arguments
+      if arguments.contains("-UITestLibrary") || arguments.contains("-Review") {
+        return Account(storage: InMemoryTokenStorage())
+      }
+    #endif
+    return Account()
+  }()
   public static let web: URL = {
     #if DEBUG
       URL(string: "http://localhost:3000")!
@@ -95,80 +93,117 @@ extension Data {
       URL(string: "https://draw.flowcy.app")!
     #endif
   }()
-  var session: ASWebAuthenticationSession?
-  private final class Presentation: NSObject, ASWebAuthenticationPresentationContextProviding {
-    let window: ASPresentationAnchor
-    init(_ window: ASPresentationAnchor) { self.window = window }
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-      window
-    }
+
+  // Credentials and token refresh always go directly to RxAuth, including in Debug.
+  static let configuration = RxAuthConfiguration(
+    issuer: "https://auth.rxlab.app",
+    clientID: "client_1253bc874fa448c29090dfee3c5b6a9e",
+    redirectURI: "flowcydraw://signed-in",
+    scopes: ["openid", "read:profile", "read:email"],
+    passkeyChallengePath: "/api/oauth/passkey/authenticate/options",
+    passkeyVerificationPath: "/api/oauth/passkey/authenticate/verify",
+    passkeyRegistrationChallengePath: "/api/oauth/passkey/register/options",
+    passkeyRegistrationVerificationPath: "/api/oauth/passkey/register/verify",
+    passkeyUpgradeChallengePath: "/api/oauth/passkey/upgrade/options",
+    passkeyUpgradeVerificationPath: "/api/oauth/passkey/upgrade/verify",
+    passkeyAccountCreationOptionsPath: "/api/oauth/passkey/account-creation/options",
+    passkeyAccountCreationVerifyPath: "/api/oauth/passkey/account-creation/verify",
+    passkeyRelyingPartyIdentifier: "rxlab.app",
+    // Use the provider redirect for Apple until the targets have the Apple sign-in entitlement.
+    appleNoncePath: nil, appleNativeSignInPath: nil,
+    keychainServiceName: "app.flowcy.draw.rxauth")
+
+  let manager: OAuthManager
+  private let storage: any TokenStorageProtocol
+  private var restoring: Task<Void, Never>?
+
+  init(storage: (any TokenStorageProtocol)? = nil) {
+    let store = storage ?? KeychainTokenStorage(serviceName: Self.configuration.keychainServiceName)
+    self.storage = store
+    manager = OAuthManager(configuration: Self.configuration, tokenStorage: store)
   }
-  public func signIn() async throws {
-    guard session == nil else { throw DrawingError.permission }
-    #if os(macOS)
-      guard let window = NSApp.keyWindow ?? NSApp.windows.first else {
-        throw DrawingError.permission
-      }
-    #else
-      guard
-        let window = UIApplication.shared.connectedScenes
-          .filter({ $0.activationState == .foregroundActive })
-          .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
-      else { throw DrawingError.permission }
-    #endif
-    let presentation = Presentation(window)
-    defer {
-      session = nil
-      withExtendedLifetime(presentation) {}
-    }
-    let verifier = UUID().uuidString + UUID().uuidString
-    let hash = Data(SHA256.hash(data: Data(verifier.utf8))).baseURL64
-    let login = Self.base.appending(path: "api/login").appending(queryItems: [
-      .init(name: "native", value: hash)
-    ])
-    let callback: URL = try await withCheckedThrowingContinuation { continuation in
-      let popup = ASWebAuthenticationSession(url: login, callbackURLScheme: "flowcydraw") {
-        url, error in
-        if let url {
-          continuation.resume(returning: url)
-        } else {
-          continuation.resume(throwing: error ?? DrawingError.permission)
-        }
-      }
-      popup.presentationContextProvider = presentation
-      session = popup
-      if !popup.start() { continuation.resume(throwing: DrawingError.permission) }
-    }
-    guard callback.host == "signed-in",
-      let code = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems?.first(
-        where: { $0.name == "code" })?.value
-    else { throw DrawingError.permission }
-    var req = URLRequest(url: Self.base.appending(path: "api/exchange"))
-    req.httpMethod = "POST"
-    req.httpBody = try JSONEncoder().encode(["code": code, "verifier": verifier])
-    let (bytes, _) = try await URLSession.shared.data(for: req)
-    guard let value = try JSONDecoder().decode([String: String].self, from: bytes)["token"] else {
-      throw DrawingError.permission
-    }
-    try Secrets.set("session", Data(value.utf8))
+
+  public var isSignedIn: Bool { manager.authState == .authenticated }
+  public var userID: String? { isSignedIn ? manager.currentUser?.id : nil }
+  public var isRestoring: Bool { manager.authState == .unknown }
+  var roomIdentity: RoomIdentity? {
+    guard isSignedIn, let user = manager.currentUser?.id,
+      let bytes = Secrets.get("device/" + user),
+      let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: bytes)
+    else { return nil }
+    return RoomIdentity(user: user, key: key)
   }
-  public func request(_ route: String) -> URLRequest {
-    var req = URLRequest(url: Self.base.appending(path: "api/" + route))
-    if let value = Secrets.get("session") {
-      req.setValue(
-        "Bearer " + String(decoding: value, as: UTF8.self), forHTTPHeaderField: "Authorization")
+  public var roomDevice: String? { roomIdentity?.device }
+  public var displayName: String {
+    let user = manager.currentUser
+    return [user?.name, user?.email].compactMap { $0 }.first { !$0.isEmpty }
+      ?? String(localized: "Flowcy Account")
+  }
+
+  public func restore() async {
+    if let restoring { return await restoring.value }
+    guard isRestoring else { return }
+    let task = Task { await manager.checkExistingAuth() }
+    restoring = task
+    await task.value
+    restoring = nil
+  }
+
+  func logout() async {
+    await manager.logout()
+    // Remove a legacy web-exchange session without touching the room device keys.
+    SecItemDelete(Secrets.attrs("session") as CFDictionary)
+  }
+
+  static func apiURL(for route: String) -> URL {
+    if route == "agent/usage" {
+      return URL(string: "https://www.flowcy.dev/api/v1/agent/usage")!
     }
+    return web.appending(path: "api/" + route)
+  }
+
+  func request(_ route: String, forceRefresh: Bool = false) async throws -> URLRequest {
+    await restore()
+    guard isSignedIn else { throw URLError(.userAuthenticationRequired) }
+    do {
+      try await manager.refreshTokenIfNeeded(force: forceRefresh)
+    } catch OAuthError.noRefreshToken {
+      await logout()
+      throw URLError(.userAuthenticationRequired)
+    } catch OAuthError.networkError {
+      throw URLError(.badServerResponse)
+    } catch {
+      if !isSignedIn { throw URLError(.userAuthenticationRequired) }
+      throw error
+    }
+    guard isSignedIn, let value = storage.getAccessToken() else {
+      throw URLError(.userAuthenticationRequired)
+    }
+    var req = URLRequest(url: Self.apiURL(for: route))
+    req.httpShouldHandleCookies = false
+    req.setValue("Bearer " + value, forHTTPHeaderField: "Authorization")
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
     return req
   }
-  public func logout() { SecItemDelete(Secrets.attrs("session") as CFDictionary) }
+
   public func call<T: Decodable>(_ route: String, _ body: [String: Value]? = nil) async throws -> T {
-    var req = request(route)
+    var req = try await request(route)
     if let body {
       req.httpMethod = "POST"
       req.httpBody = try JSONEncoder().encode(body)
     }
-    let (data, response) = try await URLSession.shared.data(for: req)
+    let user = manager.currentUser?.id
+    var (data, response) = try await URLSession.shared.data(for: req)
+    if (response as? HTTPURLResponse)?.statusCode == 401 {
+      // Only retry the same account's request, and only once.
+      try Task.checkCancellation()
+      guard manager.currentUser?.id == user else { throw URLError(.userAuthenticationRequired) }
+      var retry = try await request(route, forceRefresh: true)
+      guard manager.currentUser?.id == user else { throw URLError(.userAuthenticationRequired) }
+      retry.httpMethod = req.httpMethod
+      retry.httpBody = req.httpBody
+      (data, response) = try await URLSession.shared.data(for: retry)
+    }
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     if http.statusCode == 401 { throw URLError(.userAuthenticationRequired) }
     if http.statusCode == 403 { throw DrawingError.permission }

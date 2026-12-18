@@ -51,9 +51,33 @@ The first simulator run exposed a separate problem. A finger tap triggered the s
 | --- | --- | --- |
 | [![Review selected on a blank canvas](screenshots/text-editing/iphone-edit.png)](screenshots/text-editing/iphone-edit.png) | [![Review selected inside a rectangle on iPhone](screenshots/text-editing/iphone-bound.png)](screenshots/text-editing/iphone-bound.png) | [![One rectangle with Approved and Today on separate lines](screenshots/text-editing/iphone-saved.png)](screenshots/text-editing/iphone-saved.png) |
 
+## 5. Draw and resize a text box
+
+19 December 2026 · Compared the native editor with the project's installed Excalidraw 0.18.1 implementation. Verified on iPhone 17 Pro and iPad Pro 11-inch simulators running iOS 27.2.
+
+With **Text** active, tap to start a line that grows as you type. Drag horizontally in either direction to set the width before typing. After **Done**, drag a round side handle to change the width or a square corner to scale the text. Enable **Auto width** in Properties to remove the width constraint.
+
+| Drag to set the width | Narrow the box | Enlarge from a corner |
+| --- | --- | --- |
+| ![Two lines on iPhone](screenshots/text-editing/iphone-text-box.png) | ![Three lines at the same font size](screenshots/text-editing/iphone-text-wrapped.png) | ![Larger text with the same three lines](screenshots/text-editing/iphone-text-scaled.png) |
+
+The editor preserves typed line breaks in `originalText` and saves the wrapped lines in `text`. Double-tap to edit the original. Compare a continuous string [while typing on iPhone](screenshots/text-editing/iphone-text-long-edit.png) and [after saving on iPad](screenshots/text-editing/ipad-text-long.png).
+
+[TextBoxTests.swift](../ios/Tests/TextBoxTests.swift) covers wrapping, Unicode, both sides, all four corners, rotated anchors, connected arrows, serialization and undo. [ProjectsUITests.swift](../ios/UITests/ProjectsUITests.swift) exercises the touch gestures and reopens the result.
+
+## 6. Rotate a text box
+
+Select one standalone text box. Drag the round handle above its top edge to rotate around the center. Hold **Shift** while dragging to snap to 15° increments. The **Rotate** button in Properties also turns the text 15° at a time. Attached arrow endpoints follow the text, and Undo reverses the whole drag.
+
+| iPhone simulator | iPad simulator | macOS editor view |
+| --- | --- | --- |
+| [![Rotated text on iPhone](screenshots/text-editing/iphone-text-rotated.png)](screenshots/text-editing/iphone-text-rotated.png) | [![Rotated text on iPad](screenshots/text-editing/ipad-text-rotated.png)](screenshots/text-editing/ipad-text-rotated.png) | [![Rotated text on Mac](screenshots/text-editing/mac-text-rotated.png)](screenshots/text-editing/mac-text-rotated.png) |
+
+The mobile screenshots come from the text box gesture test. The Mac capture uses the native Board view in an isolated window with simulated mouse input.
+
 ## Evidence and limits
 
 - **Desktop walkthrough.** Computer Use captured the live Excalidraw rectangle workflow and the Mac sample before and after the double-click change. The reference uses light appearance and the Mac uses dark appearance. Compare the interaction and selection state across these images.
 - **Mac tests.** [WorkflowTests.swift](../ios/Tests/WorkflowTests.swift) checks the focused native text view, replacement, standalone text, binding, multiline sizing, clearing, undo, redo, saved JSON, protected elements and arrow labels.
 - **iPhone simulator.** The first passing run exercised standalone text. The [retained UI test](../ios/UITests/ProjectsUITests.swift) draws a rectangle, double-taps to add a label, reopens it, replaces the selection with two lines and checks the saved value by reopening it again. It expects exactly two visible elements.
-- **Scope.** The web client already embeds Excalidraw. This walkthrough covers the native label workflow. It does not establish parity for the full [action inventory](../shared/parity/actions.json), automatic wrapping of long labels, physical devices or live collaboration.
+- **Scope.** The web client already embeds Excalidraw. The resize walkthrough covers standalone text. Full [action inventory](../shared/parity/actions.json) parity, automatic shape growth for bound labels, physical devices and live collaboration remain unverified.

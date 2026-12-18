@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parse, protectedScene, preserve } from "../lib/projects";
-import { labels, usd } from "../lib/agent";
+import { fraction, labels, percent } from "../lib/agent";
 import {
   wrap,
   unwrap,
@@ -25,7 +25,12 @@ test("historical documents round-trip unknown fields", () => {
   assert.throws(() => parse('{"type":"excalidraw","elements":[null]}'));
 });
 test("agent limits and validated commands", () => {
-  assert.equal(usd(1250000), "$1.25");
+  assert.equal(
+    percent(fraction({ key: "5h", used: 250, limit: 1000 })!),
+    "25%",
+  );
+  assert.equal(fraction({ key: "5h", used: 5, limit: 0 }), 1);
+  assert.equal(fraction({ key: "5h", used: 5, limit: null }), null);
   assert.deepEqual(labels('["sign in","share"]'), ["sign in", "share"]);
   assert.throws(() => labels('["ok",{"tool":"delete"}]'));
 });

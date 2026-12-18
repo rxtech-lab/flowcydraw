@@ -30,7 +30,16 @@ struct PropertyControls: View {
         editor.fill = hex
         editor.update { $0.raw["backgroundColor"] = .string(hex) }
       }
-      widths(selection.common(default: editor.width) { $0.n("strokeWidth", 2) })
+      if selection.count == 1, let label = selection.first, label.standaloneText {
+        Toggle("Auto width", isOn: Binding(
+          get: { label.raw["autoResize"] != .flag(false) },
+          set: { editor.setAutoWidth($0) }
+        ))
+        .toggleStyle(.switch)
+        .sensoryFeedback(.selection, trigger: label.raw["autoResize"])
+      } else {
+        widths(selection.common(default: editor.width) { $0.n("strokeWidth", 2) })
+      }
       Divider()
       #if os(macOS)
         HStack {
@@ -158,10 +167,12 @@ struct PropertyControls: View {
       ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
     return layout {
       Menu {
-        ForEach(StyleLibrary.shared.styles) { preset in
-          Button(preset.name) { editor.applyStyle(preset) }
+        if !StyleLibrary.shared.styles.isEmpty {
+          ForEach(StyleLibrary.shared.styles) { preset in
+            Button(preset.name) { editor.applyStyle(preset) }
+          }
+          Divider()
         }
-        Divider()
         ForEach(DrawingStyle.strokes, id: \.self) { style in
           Button(LocalizedStringKey(style.capitalized)) {
             editor.update { $0.raw["strokeStyle"] = .string(style) }
@@ -230,7 +241,7 @@ struct PropertyControls: View {
         actionLabel("Duplicate", symbol: "plus.square.on.square")
       }.keyboardShortcut("d")
       Button {
-        editor.update { e in e.raw["angle"] = .number(e.n("angle") + .pi / 12) }
+        editor.rotateSelection()
       } label: {
         actionLabel("Rotate", symbol: "rotate.right")
       }

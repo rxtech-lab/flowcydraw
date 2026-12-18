@@ -16,6 +16,17 @@ extension Library {
     account = owner
     cloudDirectory = folder
   }
+  public var cloudReady: Bool {
+    guard account != nil, cloudDirectory != nil else { return false }
+    guard let accountToken else { return true }
+    return accountToken.isEqual(FileManager.default.ubiquityIdentityToken)
+  }
+
+  #if DEBUG
+    package func prepareReviewCloud() {
+      bindCloud("Review", folder: root.appending(path: "ReviewDrive"))
+    }
+  #endif
   func merge(_ change: Change) throws {
     guard change.account == account else { return }
     try db.transaction {
@@ -49,21 +60,30 @@ extension Library {
     }
   }
   public func sync() async throws {
-    guard let token = FileManager.default.ubiquityIdentityToken else {
+    try await connectCloud()
+    try await syncChanges()
+  }
+
+  package func connectCloud() async throws {
+    guard let token = FileManager.default.ubiquityIdentityToken,
+      let drive = FileManager.default.url(forUbiquityContainerIdentifier: nil)?.appending(
+        path: "Documents/FlowcyDraw")
+    else {
       bindCloud(nil, folder: nil)
       return
     }
     if let prior = accountToken, !prior.isEqual(token) { bindCloud(nil, folder: nil) }
     accountToken = token
-    let container = CKContainer.default()
-    let database = container.privateCloudDatabase
-    let owner = try await container.userRecordID().recordName
-    let drive = FileManager.default.url(forUbiquityContainerIdentifier: nil)?.appending(
-      path: "Documents/FlowcyDraw")
+    let owner = try await CKContainer.default().userRecordID().recordName
+    guard token.isEqual(FileManager.default.ubiquityIdentityToken) else { return }
     bindCloud(owner, folder: drive)
-    if let folder = drive,
-      let dirs = try? FileManager.default.contentsOfDirectory(
-        at: folder, includingPropertiesForKeys: nil)
+  }
+
+  package func syncChanges() async throws {
+    guard cloudReady, let owner = account, let drive = cloudDirectory else { return }
+    let database = CKContainer.default().privateCloudDatabase
+    if let dirs = try? FileManager.default.contentsOfDirectory(
+      at: drive, includingPropertiesForKeys: nil)
     {
       for dir in dirs where UUID(uuidString: dir.lastPathComponent) != nil {
         let urls =
@@ -80,6 +100,7 @@ extension Library {
       }
     }
     for change in try db.rows("outbox", Change.self) where change.account == owner {
+      guard account == owner, cloudReady else { return }
       let rec = CKRecord(recordType: "DrawingChange", recordID: .init(recordName: change.id))
       rec["payload"] = try JSONEncoder().encode(change) as NSData
       do { _ = try await database.save(rec) } catch let err as CKError

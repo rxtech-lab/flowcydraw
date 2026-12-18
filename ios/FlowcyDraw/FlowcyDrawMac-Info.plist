@@ -60,6 +60,8 @@
 	<string>$(CLOUD_ENABLED)</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>LocalAgentProcesses</key>
+	<true/>
 	<key>NSUbiquitousContainers</key>
 	<dict>
 		<key>iCloud.app.flowcy.draw</key>
@@ -72,8 +74,6 @@
 			<string>Any</string>
 		</dict>
 	</dict>
-	<key>SUEnableInstallerLauncherService</key>
-	<true/>
 	<key>SUFeedURL</key>
 	<string>$(SPARKLE_FEED_URL)</string>
 	<key>SUPublicEDKey</key>

@@ -106,6 +106,131 @@ import Testing
   #expect(try await restart.catalog().contains(id, in: group.id))
   #expect(try await restart.pendingCount() == 2)
 }
+private extension Library {
+  func changesToSend() throws -> [Change] { try db.rows("outbox", Change.self) }
+
+  func rejectLabelWrites(_ reject: Bool) throws {
+    try db.exec(reject
+      ? "CREATE TRIGGER fail BEFORE INSERT ON labels BEGIN SELECT RAISE(ABORT, 'test'); END"
+      : "DROP TRIGGER fail")
+  }
+}
+
+@Test func cloudCollectionMovesDrawingsAndSyncsMemberships() async throws {
+  let root = try directory()
+  let drive = root.appending(path: "Drive")
+  let lib = try Library(root: root)
+  await lib.bindCloud("A", folder: drive)
+  let label = CollectionLabel(name: "Design")
+  let other = CollectionLabel(name: "Other")
+  try await lib.label(label)
+  try await lib.label(other)
+  let local = try await lib.create("Sketch")
+  let cloud = try await lib.create("Sketch", cloud: true)
+  let trash = try await lib.create("Deleted")
+  let file = root.appending(path: "Outside.excalidraw")
+  let bytes = try Scene().data()
+  try bytes.write(to: file)
+  let external = try #require(try await lib.discover(file).first)
+  for p in [local, cloud, external, trash] { try await lib.assign(p.id, label.id, true) }
+  try await lib.assign(local.id, other.id, true)
+  try await lib.saveChat(local.id, bytes)
+  try await lib.trash(trash.id)
+  let original = try #require(try await lib.catalog().labels.first { $0.id == label.id })
+  try await lib.label(original, cloud: true)
+  let after = try await lib.catalog()
+  let moved = try #require(after.projects.first { $0.id == local.id })
+  #expect(moved.source == .cloud && moved.cloudAccount == "A")
+  #expect(try digest(Files.read(moved.url)) == local.revision)
+  #expect(!FileManager.default.fileExists(atPath: local.url.path))
+  #expect(try await lib.chat(local.id) == bytes)
+  #expect(after.contains(local.id, in: other.id))
+  #expect(after.contains(cloud.id, in: label.id))
+  #expect(!after.contains(trash.id, in: label.id))
+  #expect(!after.contains(external.id, in: label.id))
+  #expect(try Data(contentsOf: file) == bytes)
+  let copy = try #require(after.projects.first { $0.name == "Outside" && $0.source == .cloud })
+  #expect(try Files.read(copy.url) == bytes)
+  #expect(after.contains(copy.id, in: label.id))
+  #expect(after.links.filter { $0.label == label.id }.count == 3)
+
+  let second = try Library(root: root.appending(path: "OtherDevice"))
+  await second.bindCloud("A", folder: drive)
+  for change in try await lib.changesToSend().reversed() { try await second.merge(change) }
+  try await second.refresh()
+  let remote = try await second.catalog()
+  #expect(remote.labels.map(\.id) == [label.id])
+  #expect(remote.projects.count == 3 && remote.links.count == 3)
+  for id in [local.id, cloud.id, copy.id] {
+    #expect(remote.contains(id, in: label.id))
+    #expect(try await second.open(id).0.status.isEmpty)
+  }
+  let renamed = try #require(after.labels.first { $0.id == label.id })
+  await lib.bindCloud("B", folder: drive)
+  await #expect(throws: DrawingError.unavailable) { try await lib.label(renamed, cloud: true) }
+  #expect(try await lib.pendingCount() == 0)
+}
+
+@Test func collectionPickerChangesAreAtomic() async throws {
+  let root = try directory()
+  let lib = try Library(root: root)
+  let one = try await lib.create("One")
+  let two = try await lib.create("Two")
+  let ids: Set<String> = [one.id, two.id]
+  let local = CollectionLabel(name: "Local")
+  let cloud = CollectionLabel(name: "Cloud")
+  try await lib.updateCollections([:], projects: [one.id], new: local)
+  let before = try await lib.catalog()
+  #expect(before.collections(for: one.id).map(\.name) == ["Local"])
+  #expect(before.collections(for: two.id).isEmpty)
+  let drive = root.appending(path: "Drive")
+  await lib.bindCloud("A", folder: drive)
+  try await lib.updateCollections([local: true], projects: ids, new: cloud, syncNew: true)
+  let result = try await lib.catalog()
+  #expect(result.links.count == 4)
+  #expect(result.projects.allSatisfy { $0.source == .cloud })
+  for id in ids {
+    #expect(result.collections(for: id).map(\.name) == ["Cloud", "Local"])
+    #expect(result.collections(for: id).first?.cloudAccount == "A")
+    #expect(result.contains(id, in: local.id))
+    #expect(result.contains(id, in: cloud.id))
+  }
+  let synced = try #require(result.labels.first { $0.id == cloud.id })
+  let third = try await lib.create("Three")
+  try Data("changed".utf8).write(to: third.url)
+  await #expect(throws: DrawingError.changed) {
+    try await lib.updateCollections([local: false, synced: true], projects: [third.id, one.id])
+  }
+  #expect(try await lib.catalog().links.count == 4)
+  try await lib.updateCollections([local: false, synced: false], projects: ids)
+  let removed = try await lib.catalog()
+  #expect(removed.links.isEmpty)
+  #expect(removed.collections(for: one.id).isEmpty)
+}
+
+@Test func cloudCollectionRollbackAndRetry() async throws {
+  let root = try directory()
+  let drive = root.appending(path: "Drive")
+  let lib = try Library(root: root)
+  let local = try await lib.create("One")
+  try await lib.label(CollectionLabel(name: "Local"))
+  let group = try #require(try await lib.catalog().labels.first)
+  try await lib.assign(local.id, group.id, true)
+  await lib.bindCloud("A", folder: nil)
+  await #expect(throws: DrawingError.unavailable) { try await lib.label(group, cloud: true) }
+  await lib.bindCloud("A", folder: drive)
+  try await lib.rejectLabelWrites(true)
+  await #expect(throws: DrawingError.permission) { try await lib.label(group, cloud: true) }
+  let after = try await lib.catalog()
+  #expect(after.labels.first?.cloudAccount == nil && after.projects.first?.source == .local)
+  #expect(after.contains(local.id, in: group.id))
+  #expect(try await lib.pendingCount() == 0)
+  #expect(try digest(Files.read(local.url)) == local.revision)
+  try await lib.rejectLabelWrites(false)
+  try await lib.label(group, cloud: true)
+  #expect(try await lib.pendingCount() == 3)
+}
+
 @Test func mediaAndOfflineLibrary() throws {
   var s = Scene()
   s.appendFlow(["晨", "🌻"], at: .zero)
@@ -228,6 +353,7 @@ import Testing
   #expect(editor.revision == 1)
   editor.tool = .text
   editor.begin(tap)
+  editor.end()
   editor.text = "A much longer label"
   editor.finishText()
   #expect(editor.scene.visible.count == 1)
