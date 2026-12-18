@@ -190,6 +190,7 @@ struct DrawingStyles: View {
               document = StyleDocument(style)
               exporting = true
             }
+            Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { deleting = style }
           } label: {
             Image(systemName: "ellipsis.circle").frame(width: 28, height: 28)

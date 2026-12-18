@@ -113,38 +113,24 @@ public enum Ink {
     let p = CGMutablePath()
     var rng = Rough(seed: Int(e.n("seed", 1)), roughness: rough ? e.n("roughness", 1) : 0)
     var ps = e.points
-    switch e.kind {
-    case "ellipse":
-      p.addEllipse(in: b)
-      if rough && e.n("roughness", 1) > 0 {
-        p.addEllipse(in: b.offsetBy(dx: rng.next() * 3 - 1.5, dy: 1.2))
-      }
-      return p
-    case "diamond":
-      ps = [
-        .init(x: b.midX, y: 0), .init(x: b.width, y: b.midY), .init(x: b.midX, y: b.height),
-        .init(x: 0, y: b.midY), .init(x: b.midX, y: 0),
-      ]
-    case "line", "arrow", "freedraw": break
-    default:
-      if let outline = e.styleOutline {
-        ps = outline + [outline[0]]
-        break
-      }
-      if e.raw["roundness"]?.fields.isEmpty == false {
-        let radius = min(17, min(b.width, b.height) * 0.2)
-        p.addRoundedRect(in: b, cornerWidth: radius, cornerHeight: radius)
-        if rough && e.n("roughness", 1) > 0 {
-          p.addRoundedRect(
-            in: b.insetBy(dx: rng.next() * 3 - 1.5, dy: -1.1), cornerWidth: radius,
-            cornerHeight: radius)
+    if !["line", "arrow", "freedraw"].contains(e.kind) {
+      if !rough { return e.shapeOutline }
+      if let vertices = e.shapeVertices {
+        ps = vertices + [vertices[0]]
+      } else {
+        p.addPath(e.shapeOutline)
+        if e.n("roughness", 1) > 0 {
+          if e.kind == "ellipse" {
+            p.addEllipse(in: b.offsetBy(dx: rng.next() * 3 - 1.5, dy: 1.2))
+          } else {
+            let radius = e.cornerRadius
+            p.addRoundedRect(
+              in: b.insetBy(dx: rng.next() * 3 - 1.5, dy: -1.1), cornerWidth: radius,
+              cornerHeight: radius)
+          }
         }
         return p
       }
-      ps = [
-        .zero, .init(x: b.width, y: 0), .init(x: b.width, y: b.height), .init(x: 0, y: b.height),
-        .zero,
-      ]
     }
     if !rough {
       if let first = ps.first {
@@ -314,6 +300,33 @@ public enum Ink {
       ctx.strokePath()
     }
   }
+  /// Sample only the pixel at the pointer tip. The same clipping, opacity,
+  /// transforms and dark-mode colors apply as on the main canvas.
+  public static func pointerColor(_ base: String, over scene: Scene, at point: CGPoint,
+    zoom: CGFloat, dark: Bool) -> String
+  {
+    guard let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8,
+      bytesPerRow: 4, space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+      let data = ctx.data, let rgb = color(base).components else { return base }
+    ctx.setFillColor(color(scene.background, dark: dark))
+    ctx.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+    ctx.translateBy(x: 0.5, y: 0.5)
+    ctx.scaleBy(x: zoom, y: -zoom)
+    ctx.translateBy(x: -point.x, y: -point.y)
+    draw(scene, in: ctx, dark: dark)
+    let pixel = data.assumingMemoryBound(to: UInt8.self)
+    func luminance(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGFloat {
+      func linear(_ v: CGFloat) -> CGFloat {
+        v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+      }
+      return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+    let bg = luminance(CGFloat(pixel[0]) / 255, CGFloat(pixel[1]) / 255, CGFloat(pixel[2]) / 255)
+    let fg = luminance(rgb[0], rgb[1], rgb[2])
+    let contrast = (max(bg, fg) + 0.05) / (min(bg, fg) + 0.05)
+    return contrast >= 3 ? base : bg > 0.179 ? "#000000" : "#ffffff"
+  }
+
   public static func render(_ scene: Scene, size: CGSize, dark: Bool = false) -> CGImage? {
     guard size.width > 0, size.height > 0, max(size.width, size.height) <= 8192,
       let ctx = CGContext(

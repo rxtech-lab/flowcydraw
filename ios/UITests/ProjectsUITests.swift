@@ -154,7 +154,9 @@ import XCTest
     let rectangle = app.buttons["rectangle"].firstMatch
     XCTAssertTrue(rectangle.waitForExistence(timeout: 8))
     rectangle.tap()
-    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.4))
+    // Start to the right of the floating Properties panel on iPad.
+    let left: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 0.42 : 0.23
+    let start = app.coordinate(withNormalizedOffset: CGVector(dx: left, dy: 0.4))
     let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.73, dy: 0.61))
     start.press(forDuration: 0.12, thenDragTo: end)
     let saved = app.descendants(matching: .any)["drawing-count-1"].firstMatch
@@ -172,6 +174,51 @@ import XCTest
     let image = XCTAttachment(screenshot: app.screenshot())
     image.lifetime = .keepAlways
     add(image)
+  }
+
+  func testEditorNavigation() {
+    let app = XCUIApplication()
+    let pad = UIDevice.current.userInterfaceIdiom == .pad
+    if pad { XCUIDevice.shared.orientation = .landscapeLeft }
+    defer { if pad { XCUIDevice.shared.orientation = .portrait } }
+    app.launchArguments = [
+      "-AppleLanguages", "(en)", "-Review", "-Canvas", pad ? "-ReviewLight" : "-ReviewDark",
+    ]
+    app.launch()
+    let file = app.buttons["drawing-file-menu"].firstMatch
+    XCTAssertTrue(file.waitForExistence(timeout: 12))
+    let back = app.buttons["Projects"].firstMatch
+    let agent = app.buttons["Agent"].firstMatch
+    let share = app.buttons["Share"].firstMatch
+    for control in [back, file, agent, share] {
+      XCTAssertTrue(control.isHittable)
+    }
+    XCTAssertLessThanOrEqual(back.frame.maxX, file.frame.minX)
+    XCTAssertLessThanOrEqual(file.frame.maxX, agent.frame.minX)
+    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    shot.name = pad ? "iPadCanvas" : "iPhoneCanvas"
+    shot.lifetime = .keepAlways
+    add(shot)
+
+    file.tap()
+    let styles = app.buttons["Drawing Styles"].firstMatch
+    XCTAssertTrue(styles.waitForExistence(timeout: 4))
+    let menu = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    menu.name = pad ? "iPadFileMenu" : "iPhoneFileMenu"
+    menu.lifetime = .keepAlways
+    add(menu)
+    styles.tap()
+    XCTAssertTrue(app.buttons["New Style"].waitForExistence(timeout: 4))
+    app.buttons["Done"].firstMatch.tap()
+    share.tap()
+    XCTAssertTrue(app.buttons["Start Live Collaboration"].waitForExistence(timeout: 4))
+    let shareSheet = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    shareSheet.name = pad ? "iPadShare" : "iPhoneShare"
+    shareSheet.lifetime = .keepAlways
+    add(shareSheet)
+    app.buttons["Done"].firstMatch.tap()
+    agent.tap()
+    XCTAssertTrue(app.staticTexts["What would you like to draw?"].waitForExistence(timeout: 6))
   }
 
   func testAgentPresentation() throws {
@@ -228,11 +275,12 @@ extension ProjectsUITests {
     create.tap()
     XCTAssertTrue(app.buttons["rectangle"].firstMatch.waitForExistence(timeout: 8))
     app.buttons["rectangle"].firstMatch.tap()
-    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.38))
+    let left: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 0.42 : 0.2
+    let start = app.coordinate(withNormalizedOffset: CGVector(dx: left, dy: 0.38))
     let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.58))
     start.press(forDuration: 0.12, thenDragTo: end)
     XCTAssertTrue(app.buttons["drawing-count-1"].waitForExistence(timeout: 5))
-    let point = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
+    let point = app.coordinate(withNormalizedOffset: CGVector(dx: (left + 0.8) / 2, dy: 0.48))
     point.doubleTap()
     let input = app.textViews.firstMatch
     XCTAssertTrue(input.waitForExistence(timeout: 4))
@@ -261,5 +309,111 @@ extension ProjectsUITests {
     result.name = "SavedShapeLabel"
     result.lifetime = .keepAlways
     add(result)
+  }
+}
+
+extension ProjectsUITests {
+  func testLiveRoomApprovalInDrawing() {
+    let app = XCUIApplication()
+    let pad = UIDevice.current.userInterfaceIdiom == .pad
+    if pad { XCUIDevice.shared.orientation = .landscapeLeft }
+    defer { if pad { XCUIDevice.shared.orientation = .portrait } }
+    app.launchArguments = ["-AppleLanguages", "(en)", "-Review", "-Canvas", "-ReviewRequest"]
+    app.launch()
+
+    func capture(_ name: String) {
+      let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+      shot.name = (pad ? "iPad" : "iPhone") + name
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+    let review = app.buttons["review-request"].firstMatch
+    XCTAssertTrue(review.waitForExistence(timeout: 12))
+    XCTAssertTrue(app.staticTexts["Jake"].firstMatch.exists)
+    let draw = app.buttons["rectangle"].firstMatch
+    XCTAssertTrue(draw.isHittable)
+    capture("Request")
+    review.tap()
+    let approve = app.buttons["Allow Editing"].firstMatch
+    XCTAssertTrue(approve.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["View Only"].firstMatch.exists)
+    XCTAssertTrue(app.buttons["Decline"].firstMatch.exists)
+    capture("Approval")
+    approve.tap()
+    XCTAssertTrue(review.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(draw.isHittable)
+    app.buttons["Room members"].firstMatch.tap()
+    app.buttons["Create Invitation"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["copy-invitation"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["share-invitation"].isHittable)
+    capture("Invite")
+  }
+
+  func testAccountAndJoinRoom() throws {
+    let app = XCUIApplication()
+    let pad = UIDevice.current.userInterfaceIdiom == .pad
+    if pad { XCUIDevice.shared.orientation = .landscapeLeft }
+    defer { if pad { XCUIDevice.shared.orientation = .portrait } }
+    app.launchArguments = ["-AppleLanguages", "(en)", "-Review", "-UITestLibrary", UUID().uuidString]
+    app.launch()
+    if !pad {
+      let collections = app.tabBars.buttons["Collections"]
+      XCTAssertTrue(collections.waitForExistence(timeout: 12))
+      collections.tap()
+    }
+    func capture(_ name: String) {
+      let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+      shot.name = (pad ? "iPad" : "iPhone") + name
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+    let account = app.buttons["sidebar-account"].firstMatch
+    XCTAssertTrue(account.waitForExistence(timeout: 10))
+    XCTAssertTrue(account.isHittable)
+    XCTAssertGreaterThan(account.frame.midY, app.frame.height * 0.75)
+    capture("Account")
+    account.tap()
+    let mode = app.buttons["auth-mode-picker"]
+    XCTAssertTrue(mode.waitForExistence(timeout: 8))
+    let close = app.buttons["sheet-close"].firstMatch
+    XCTAssertTrue(close.isHittable)
+    XCTAssertGreaterThan(close.frame.midX, app.frame.midX)
+    XCTAssertLessThan(close.frame.midY, app.frame.midY)
+    // The live provider schema can be unavailable on offline CI workers.
+    let password = app.buttons["sign-in-button"]
+    if password.waitForExistence(timeout: 8) {
+      capture("SignIn")
+      password.tap()
+      XCTAssertTrue(app.buttons["back-to-methods-button"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.secureTextFields.firstMatch.exists)
+    }
+    close.tap()
+    let room = app.buttons["Join Room"].firstMatch
+    XCTAssertTrue(room.waitForExistence(timeout: 5))
+    room.tap()
+    let field = app.textFields["invitation-link"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    let submit = app.buttons["join-submit"]
+    XCTAssertFalse(submit.isEnabled)
+    XCTAssertTrue(close.isHittable)
+    XCTAssertGreaterThan(close.frame.midX, field.frame.midX)
+    XCTAssertLessThan(close.frame.maxY, field.frame.minY)
+    capture("JoinRoom")
+    field.tap()
+    field.typeText("https://example.com/r/no")
+    XCTAssertTrue(app.staticTexts["Enter a valid FlowcyDraw invitation link."].exists)
+    XCTAssertFalse(submit.isEnabled)
+    app.buttons["Clear link"].tap()
+    field.typeText("https://draw.flowcy.app/r/abcDEF1234567890abcDEF1234567890")
+    XCTAssertTrue(submit.isEnabled)
+    XCTAssertEqual(submit.label, "Sign In to Join")
+    submit.tap()
+    XCTAssertTrue(mode.waitForExistence(timeout: 6))
+    close.tap()
+    XCTAssertTrue(account.waitForExistence(timeout: 5))
+    let footerY = account.frame.midY
+    app.buttons["Join Room"].firstMatch.swipeUp()
+    XCTAssertTrue(account.isHittable)
+    XCTAssertEqual(account.frame.midY, footerY, accuracy: 2)
   }
 }

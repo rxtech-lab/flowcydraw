@@ -158,10 +158,12 @@ struct PropertyControls: View {
       ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
     return layout {
       Menu {
-        ForEach(StyleLibrary.shared.styles) { preset in
-          Button(preset.name) { editor.applyStyle(preset) }
+        if !StyleLibrary.shared.styles.isEmpty {
+          ForEach(StyleLibrary.shared.styles) { preset in
+            Button(preset.name) { editor.applyStyle(preset) }
+          }
+          Divider()
         }
-        Divider()
         ForEach(DrawingStyle.strokes, id: \.self) { style in
           Button(LocalizedStringKey(style.capitalized)) {
             editor.update { $0.raw["strokeStyle"] = .string(style) }

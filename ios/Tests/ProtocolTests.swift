@@ -62,3 +62,51 @@ import Testing
   try restarted.acknowledge(pending)
   #expect(try restarted.pending().isEmpty)
 }
+
+@MainActor @Test func remoteSignInAndEditorOrigins() {
+  let config = Account.configuration
+  #expect(config.issuer == "https://auth.rxlab.app")
+  #expect(config.clientID == "client_1253bc874fa448c29090dfee3c5b6a9e")
+  #expect(config.redirectURI == "flowcydraw://signed-in")
+  #expect(config.nativePasswordTokenURL?.absoluteString == "https://auth.rxlab.app/api/oauth/token")
+  #expect(config.uiSchemaURL(flow: .signin)?.host == "auth.rxlab.app")
+  #expect(config.userInfoURL?.host == "auth.rxlab.app")
+  #expect(config.passkeyChallengeURL?.host == "auth.rxlab.app")
+  #expect(Account.apiURL(for: "agent/usage").absoluteString == "https://www.flowcy.dev/api/v1/agent/usage")
+  for route in ["agent/models", "agent/chat", "rooms", "events"] {
+    #expect(Account.apiURL(for: route) == Account.web.appending(path: "api/" + route))
+  }
+  #if DEBUG
+    #expect(Account.web.absoluteString == "http://localhost:3000")
+  #else
+    #expect(Account.web.absoluteString == "https://draw.flowcy.app")
+  #endif
+}
+
+@MainActor @Test func roomInvitationLinks() {
+  let origin = "https://draw.flowcy.app"
+  #expect(RoomInvitation.identifier(in: "  \(origin)/r/a_B-12\n") == "a_B-12")
+  #expect(RoomInvitation.identifier(in: "\(origin)/r/room-abc") == "room-abc")
+  #expect(RoomInvitation.identifier(in: "\(Account.web)/r/abc") == "abc")
+  #if !DEBUG
+    #expect(RoomInvitation.identifier(in: "http://localhost:3000/r/abc") == nil)
+  #endif
+  for link in [
+    "", "\(origin)/r/", "\(origin)/r/room-", "\(origin)/r/a/b", "\(origin)/r/a%2Fb",
+    "\(origin)/r/..", "\(origin)/r/abc def", "\(origin)/r/" + String(repeating: "a", count: 129),
+    "\(origin):8888/r/abc", "https://person@draw.flowcy.app/r/abc", "https://draw.flowcy.app.test/r/abc",
+    "http://draw.flowcy.app/r/abc", "http://localhost:3001/r/abc", "flowcydraw://signed-in?code=abc",
+  ] {
+    #expect(RoomInvitation.identifier(in: link) == nil)
+  }
+}
+
+@MainActor @Test func generatedInvitationIsJoinable() throws {
+  let token = "aB_12-cdE"
+  let link = try RoomInvitation.link(for: token)
+  #expect(link.absoluteString == "\(Account.web)/r/\(token)")
+  #expect(RoomInvitation.identifier(in: link.absoluteString) == token)
+  for invalid in ["", "room-internal", "invalid/path", "a?b", "a#b", ".."] {
+    #expect(throws: URLError.self) { try RoomInvitation.link(for: invalid) }
+  }
+}

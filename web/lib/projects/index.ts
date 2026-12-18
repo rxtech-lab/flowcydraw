@@ -1,4 +1,5 @@
 import { openDB, type DBSchema } from "idb";
+import { forgetChat } from "../agent";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { BinaryFiles, AppState } from "@excalidraw/excalidraw/types";
 
@@ -22,6 +23,7 @@ export type Project = {
   rev: string;
   search: string;
   protected?: boolean;
+  room?: string;
   source?: string;
   handle?: FileSystemFileHandle;
   hash?: string;
@@ -129,14 +131,24 @@ export async function metadata(
   const projects = tx.objectStore("projects"),
     current = await projects.get(p.id);
   if (
-    expected !== undefined &&
-    (!current || current.rev !== expected || current.trash)
+    (scene && (current?.room || p.room)) ||
+    (expected !== undefined &&
+      (!current || current.rev !== expected || current.trash))
   ) {
     tx.abort();
     await tx.done.catch(() => {});
     throw Error(
       "Another tab changed this drawing. Download a copy before reopening.",
     );
+  }
+  // A stale Projects tab must not undo a rename or remove a live link.
+  if (current) p = { ...p, name: current.name };
+  if (current?.room) p = { ...p, room: current.room, rev: current.rev };
+  if (p.room) p = { ...p, search: "" };
+  if (p.room && !current?.room) {
+    // The existing project now opens the encrypted offline copy in the vault.
+    await tx.objectStore("scenes").delete(p.id);
+    await tx.objectStore("previews").delete(p.id);
   }
   if (scene) {
     if (current && expected)
@@ -158,6 +170,27 @@ export async function metadata(
     .put({ id: id(), project: p.id, action, time: Date.now() });
   await tx.done;
   return p;
+}
+export async function renameProject(target: Project | { room: string }, name: string) {
+  const d = await db();
+  const tx = d.transaction(["projects", "activity"], "readwrite");
+  const projects = tx.objectStore("projects");
+  // A room opened from a link has no local project ID. Only update an
+  // existing shortcut, never create a plaintext record for a guest.
+  const current = "id" in target
+    ? await projects.get(target.id)
+    : (await projects.getAll()).find((p) => p.room === target.room);
+  if ("id" in target && (!current || current.trash || current.room ||
+      current.rev !== target.rev || current.name !== target.name)) {
+    throw Error("Drawing changed. Try again.");
+  }
+  if (current && current.name !== name) {
+    await projects.put({ ...current, name });
+    await tx.objectStore("activity").put({
+      id: id(), project: current.id, action: "Renamed", time: Date.now(),
+    });
+  }
+  await tx.done;
 }
 export async function create(
   name: string,
@@ -207,6 +240,7 @@ export async function discard(p: Project) {
   for (const a of await tx.objectStore("activity").getAll())
     if (a.project === p.id) await tx.objectStore("activity").delete(a.id);
   await tx.done;
+  forgetChat(p.id);
 }
 export function download(name: string, s: Scene) {
   const url = URL.createObjectURL(

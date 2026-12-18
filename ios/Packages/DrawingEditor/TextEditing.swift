@@ -4,6 +4,66 @@ import DrawingRenderer
 import SwiftUI
 
 extension Editor {
+  /// Use the same order for the agent's context and its replacements. Resolve each
+  /// text element once, even when both the shape and its text are selected.
+  private var selectedLabelElements: [Element] {
+    guard !selected.isEmpty, !interacting, !scene.protectedFile else { return [] }
+    let items = scene.layout.elements
+    let labels = items.filter {
+      guard $0.kind == "text" else { return false }
+      let parent = $0.s("containerId")
+      return selected.contains($0.id) || (!parent.isEmpty && selected.contains(parent))
+    }
+    return labels.sorted {
+      let a = $0.bounds, b = $1.bounds
+      return a.midX == b.midX ? a.midY < b.midY : a.midX < b.midX
+    }
+  }
+
+  /// The kind of each selected element, such as rectangle or text, for the agent's context.
+  /// Labels inside a selected shape count as part of that shape.
+  public var selectedKinds: [String] {
+    guard !interacting, !scene.protectedFile else { return [] }
+    return scene.visible.filter {
+      selected.contains($0.id) && !selected.contains($0.s("containerId"))
+    }.map(\.kind)
+  }
+
+  public var selectedLabels: [String] {
+    selectedLabelElements.prefix(12).map { String($0.s("originalText", $0.s("text")).prefix(40)) }
+  }
+
+  public func renameSelectedLabels(_ values: [String]) throws {
+    guard !readOnly, !interacting, !scene.protectedFile else { throw DrawingError.changed }
+    let labels = selectedLabelElements
+    let unlocked = Set(scene.elements.lazy.filter { !$0.locked && !$0.deleted }.map(\.id))
+    guard (1...12).contains(values.count), labels.count == values.count,
+      values.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 40 }),
+      labels.allSatisfy({ label in
+        let parent = label.s("containerId")
+        return !label.locked && (parent.isEmpty || unlocked.contains(parent))
+      })
+    else { throw LabelSelectionError() }
+
+    let replacements = Dictionary(uniqueKeysWithValues: zip(labels.map(\.id), values))
+    change { scene in
+      for i in scene.elements.indices {
+        let label = scene.elements[i]
+        guard let value = replacements[label.id],
+          value != label.s("originalText", label.s("text"))
+        else { continue }
+        scene.elements[i].setContent(value)
+        scene.elements[i].touch()
+      }
+    }
+  }
+
+  private struct LabelSelectionError: LocalizedError {
+    var errorDescription: String? {
+      String(localized: "Select one unlocked label for each replacement.")
+    }
+  }
+
   func editSelection() {
     let roots = scene.layout.elements.filter {
       selected.contains($0.id) && !selected.contains($0.s("containerId"))
@@ -114,7 +174,7 @@ extension Editor {
 }
 
 extension Element {
-  fileprivate mutating func setContent(_ value: String) {
+  mutating func setContent(_ value: String) {
     let size = max(1, n("fontSize", 20))
     let lines = value.components(separatedBy: "\n")
     let height = size * n("lineHeight", 1.25) * Double(lines.count)

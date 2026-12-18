@@ -78,6 +78,9 @@ export function shaped(e: ExcalidrawElement, xy: unknown): ExcalidrawElement[] {
   ];
 }
 export function restoreStyle(e: ExcalidrawElement): ExcalidrawElement[] {
+  if (e.type === "line" && (e.startBinding || e.endBinding)) {
+    return [{ ...e, type: "arrow", elbowed: false }];
+  }
   if (e.type === "text" && validFont(e.customData?.flowcyFont)) {
     const customData = { ...e.customData };
     const fontFamily = localFont(customData.flowcyFont, e.fontFamily);

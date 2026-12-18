@@ -7,15 +7,7 @@ import {
   CaptureUpdateAction,
 } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI as API } from "@excalidraw/excalidraw/types";
-import {
-  ArrowLeft,
-  Sparkles,
-  Share2,
-  X,
-  Download,
-  Send,
-  Palette,
-} from "lucide-react";
+import { ArrowLeft, Sparkles, Share2, Download, Palette } from "lucide-react";
 import {
   type Project,
   type Scene,
@@ -27,24 +19,27 @@ import {
 } from "../lib/projects";
 import {
   type LiveRoom,
+  startRoom,
+  interrupted,
   login,
-  api,
-  HttpFailure,
 } from "../lib/collaboration/client";
-import { type Meter, usd, labels } from "../lib/agent";
+import { watchLineBindings } from "../lib/connector";
+import { Agent } from "./Agent";
 import {
   activeStyle,
-  lagoon,
-  parseStyle,
   readStyles,
   writeStyles,
-  uniqueStyle,
   type Catalog,
 } from "../lib/styles";
 import { portableElement, restoreStyle, shaped } from "../lib/styleElements";
-import { Styles, flowchart, itemStyle } from "./Styles";
-import { Dialog } from "./Studio";
-import { Share } from "./Rooms";
+import { Styles, itemStyle } from "./Styles";
+import {
+  participants,
+  memberName,
+  memberColor,
+} from "../lib/collaboration/members";
+import { RoomPointers } from "./RoomPointers";
+import { SharingControls } from "./Rooms";
 const signature = (a: API) =>
   JSON.stringify([
     a
@@ -53,20 +48,50 @@ const signature = (a: API) =>
     a.getAppState().viewBackgroundColor,
     a.getAppState().gridSize,
   ]);
+function RoomAvatars({ room }: { room: LiveRoom }) {
+  const members = participants(room.state.members);
+  return (
+    <div className="roomAvatars" role="group" aria-label={t("Room members")}>
+      {members.slice(0, 4).map((m) => (
+        <span
+          key={m.user_id}
+          role="img"
+          aria-label={memberName(m)}
+          title={memberName(m)}
+          style={{ backgroundColor: memberColor(m) }}
+        >
+          {Array.from(memberName(m))[0].toUpperCase()}
+        </span>
+      ))}
+      {members.length > 4 && (
+        <span title={members.slice(4).map(memberName).join(", ")}>
+          +{members.length - 4}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default function Editor({
   project,
   scene,
   leave,
-  room,
+  room: initialRoom,
 }: {
   project: Project;
   scene: Scene;
   leave: () => void;
   room?: LiveRoom;
 }) {
-  const [editor, attach] = useState<API>(),
+  const [room, connect] = useState(initialRoom),
+    [sharing, setSharing] = useState(false),
+    [shareError, setShareError] = useState(""),
+    [, render] = useState(0),
+    [editor, attach] = useState<API>(),
     [share, toggle] = useState(false),
-    [agent, panel] = useState(sessionStorage.agent === project.id),
+    [agent, panel] = useState<boolean | undefined>(
+      sessionStorage.agent === project.id || undefined,
+    ),
     [status, set] = useState(""),
     [dark, theme] = useState(matchMedia("(prefers-color-scheme:dark)").matches);
   const [styles, showStyles] = useState(false);
@@ -89,7 +114,11 @@ export default function Editor({
     saving = useRef(Promise.resolve()),
     timer = useRef(0),
     failed = useRef(false);
-  const locked = !!project.protected || (!!room && !room.writable);
+  const locked = sharing || !!project.protected || (!!room && !room.writable);
+  useEffect(() => {
+    if (!editor || locked) return;
+    return watchLineBindings(editor);
+  }, [editor, locked]);
   const [initial] = useState(() => ({
     elements: restoreElements(scene.elements.flatMap(restoreStyle), null),
     files: Object.fromEntries(
@@ -129,6 +158,7 @@ export default function Editor({
       .then(async () => {
         if (room) {
           await room.send(doc);
+          failed.current = false;
           set("");
           return;
         }
@@ -148,6 +178,40 @@ export default function Editor({
         set(e.message);
       });
     return saving.current;
+  }
+  async function shareDrawing() {
+    if (room) {
+      toggle(!share);
+      return;
+    }
+    if (!editor || sharing) return;
+    setSharing(true);
+    setShareError("");
+    try {
+      await flush();
+      if (failed.current) return;
+      const p = record.current;
+      const live = await startRoom(p.name, snapshot());
+      record.current = await metadata(
+        { ...p, room: live.room, rev: id() },
+        "Shared",
+        undefined,
+        p.rev,
+      );
+      history.replaceState(null, "", "/r/room-" + live.room);
+      connect(live);
+      toggle(true);
+    } catch (e) {
+      setShareError(
+        interrupted(e)
+          ? "Connection interrupted"
+          : e instanceof Error
+            ? e.message
+            : String(e),
+      );
+    } finally {
+      setSharing(false);
+    }
   }
   async function saveFile() {
     await flush();
@@ -175,8 +239,23 @@ export default function Editor({
     }
   }
   useEffect(() => {
+    if (!room) return;
+    room.notify = () => render((n) => n + 1);
+    room.watch();
+    return () => {
+      room.notify = () => {};
+      room.close();
+    };
+  }, [room]);
+  useEffect(() => {
     if (!editor) return;
-    if (room) room.editor = editor;
+    if (room) {
+      room.editor = editor;
+      room.beforeRemote = async () => {
+        await flush();
+        if (failed.current) throw Error("Saving failed");
+      };
+    }
     // The API can arrive before Excalidraw has restored the saved elements.
     if (
       !mark.current &&
@@ -201,16 +280,36 @@ export default function Editor({
     window.addEventListener("keydown", key, true);
     document.addEventListener("visibilitychange", blur);
     return () => {
+      if (room) {
+        room.editor = undefined;
+        room.beforeRemote = undefined;
+      }
       mq.removeEventListener("change", change);
       window.removeEventListener("keydown", key, true);
       document.removeEventListener("visibilitychange", blur);
       clearTimeout(timer.current);
     };
-  }, [editor, locked]);
+  }, [editor, locked, room]);
+  if (room?.error)
+    return (
+      <main className="empty join">
+        <p role="alert">{t(room.error)}</p>
+        {room.error === "Sign in to Flowcy" && (
+          <button className="primary" onClick={login}>
+            {t("Sign In")}
+          </button>
+        )}
+        <button onClick={leave}>
+          <ArrowLeft size={17} />
+          {t("Projects")}
+        </button>
+      </main>
+    );
   return (
     <div className="editor">
       <header>
         <button
+          disabled={sharing}
           aria-label={t("Projects")}
           onClick={async () => {
             await flush();
@@ -226,7 +325,16 @@ export default function Editor({
         </button>
         <b>{project.name}</b>
         <small>
-          {t(locked ? "View only" : room?.status || status || "Saved locally")}
+          {t(
+            room
+              ? room.status
+              : sharing
+                ? "Connecting…"
+                : locked
+                  ? "View only"
+                  : status || "Saved locally",
+          )}
+          {room && locked && " · " + t("View only")}
         </small>
         <button
           aria-label={t("Download drawing")}
@@ -248,16 +356,53 @@ export default function Editor({
           </button>
         )}
         {!locked && (
-          <button onClick={() => panel(!agent)}>
+          <button
+            aria-label={t("Agent")}
+            aria-expanded={!!agent}
+            onClick={() => panel(!agent)}
+          >
             <Sparkles />
-            {t("Agent")}
+            <span>{t("Agent")}</span>
           </button>
         )}
-        <button className="primary" onClick={() => toggle(true)}>
-          <Share2 />
-          {t("Share")}
-        </button>
+        {room && <RoomAvatars room={room} />}
+        {!project.protected && (
+          <button
+            className="primary"
+            disabled={!editor || sharing}
+            aria-label={t(room ? "Members" : "Share")}
+            aria-expanded={share}
+            onClick={shareDrawing}
+          >
+            <Share2 />
+            <span>{t(room ? "Members" : "Share")}</span>
+          </button>
+        )}
       </header>
+      {sharing && (
+        <div role="status" className="liveNotice">
+          {t("Connecting…")}
+        </div>
+      )}
+      {shareError && (
+        <div role="alert" className="liveNotice">
+          {t(shareError)}
+          {shareError === "Sign in to Flowcy" && (
+            <button className="primary" onClick={login}>
+              {t("Sign In")}
+            </button>
+          )}
+          <button onClick={() => setShareError("")}>{t("Close")}</button>
+        </div>
+      )}
+      {room && (
+        <SharingControls
+          room={room}
+          open={share}
+          close={() => toggle(false)}
+          autoInvite={!initialRoom}
+        />
+      )}
       {failed.current && (
         <div role="alert" className="saveError">
           {t(status)}{" "}
@@ -266,7 +411,12 @@ export default function Editor({
           </button>
         </div>
       )}
-      <div className="workbench">
+      <div
+        className="workbench"
+        onPointerDown={() => {
+          if (share) toggle(false);
+        }}
+      >
         <div className="canvas">
           <Excalidraw
             langCode={language}
@@ -355,9 +505,14 @@ export default function Editor({
               timer.current = window.setTimeout(flush, room ? 90 : 400);
             }}
           />
+          {room && editor && <RoomPointers room={room} editor={editor} />}
         </div>
-        {agent && editor && (
+        {agent !== undefined && editor && !locked && (
           <Agent
+            key={project.id}
+            open={agent}
+            signature={signature}
+            snapshot={snapshot}
             editor={editor}
             onCatalog={setCatalog}
             project={project}
@@ -375,204 +530,6 @@ export default function Editor({
           close={() => showStyles(false)}
         />
       )}
-      {share && (
-        <Dialog name="Share" close={() => toggle(false)}>
-          <Share room={room} scene={snapshot} title={project.name} />
-        </Dialog>
-      )}
     </div>
-  );
-}
-function Agent({
-  editor,
-  onCatalog,
-  project,
-  close,
-}: {
-  editor: API;
-  onCatalog: (c: Catalog) => void;
-  project: Project;
-  close: () => void;
-}) {
-  const key = "draft/" + project.id;
-  const [draft, type] = useState(sessionStorage.getItem(key) ?? ""),
-    [models, setModels] = useState<string[]>([]),
-    [model, select] = useState(""),
-    [meters, usage] = useState<Meter[]>([]),
-    [status, set] = useState("Checking account…"),
-    [running, busy] = useState(false),
-    [history, append] = useState<string[]>([]);
-  const ctrl = useRef<AbortController | null>(null);
-  async function refresh() {
-    try {
-      const [data, u] = await Promise.all([
-        api<{ models: { modelId: string }[] }>("agent/models"),
-        api<{ meters: Meter[] }>("agent/usage"),
-      ]);
-      setModels(data.models.map((m) => m.modelId));
-      select(model || data.models[0]?.modelId);
-      usage(u.meters);
-      set("");
-    } catch (e) {
-      set(
-        e instanceof HttpFailure && e.status === 401
-          ? "Sign in to Flowcy"
-          : "Usage temporarily unavailable",
-      );
-    }
-  }
-  useEffect(() => {
-    void refresh();
-    return () => ctrl.current?.abort();
-  }, []);
-  async function send() {
-    const before = signature(editor),
-      prompt = draft;
-    ctrl.current = new AbortController();
-    busy(true);
-    try {
-      const response = await fetch("/api/agent/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: "user",
-              content:
-                "Return only a JSON array of 2 to 8 short labels for a flowchart. For a style, custom shape or font preset request instead return a JSON object like " +
-                JSON.stringify(lagoon) +
-                ". Use #RRGGBB colors or transparent background, integer width 1-6, stroke solid/dashed/dotted, fill solid/hachure/cross-hatch, roughness 0-2, fonts 1 Virgil/2 Helvetica/3 mono/5 Excalifont, size 12-36. Optional fontName is an installed font with fontFamily fallback. For a custom shape design an outline array of 3-24 x,y pairs flattened into integers 0-100 around the center, e.g. outline:[14,0,86,0,100,50,86,100,14,100,0,50]. Request: " +
-                prompt,
-            },
-          ],
-        }),
-        signal: ctrl.current.signal,
-      });
-      if (!response.ok)
-        throw Error(
-          response.status === 401
-            ? "Sign in to Flowcy"
-            : response.status === 429
-              ? "Allowance exhausted"
-              : "Flowcy could not complete the request",
-        );
-      const content: string = (await response.json()).choices[0].message
-        .content;
-      const json = content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, "");
-      const catalog = readStyles();
-      if (json.startsWith("{")) {
-        const style = uniqueStyle(parseStyle(json), catalog.styles);
-        const next = { ...catalog, styles: [...catalog.styles, style] };
-        writeStyles(next);
-        onCatalog(next);
-        append([
-          ...history,
-          prompt,
-          t("Saved to Drawing Styles") + " · " + style.name,
-        ]);
-        type("");
-        sessionStorage.removeItem(key);
-        await refresh();
-        return;
-      }
-      const steps = labels(content);
-      if (signature(editor) !== before)
-        throw Error("Drawing changed. Try again.");
-      const y =
-        editor
-          .getSceneElements()
-          .reduce((n, e) => Math.max(n, e.y + e.height), 0) + 80;
-      const elements = flowchart(steps, y, activeStyle(catalog));
-      editor.updateScene({
-        elements: [...editor.getSceneElementsIncludingDeleted(), ...elements],
-        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-      });
-      editor.scrollToContent(elements, { fitToContent: true });
-      append([
-        ...history,
-        prompt,
-        t("Created ") + steps.length + t(" editable steps."),
-      ]);
-      type("");
-      sessionStorage.removeItem(key);
-      await refresh();
-    } catch (e) {
-      set(e instanceof Error ? e.message : "Request interrupted");
-    } finally {
-      busy(false);
-    }
-  }
-  return (
-    <aside className="agent stack">
-      <header>
-        <h2>{t("Agent")}</h2>
-        <button onClick={close}>
-          <X />
-        </button>
-      </header>
-      <b>Flowcy</b>
-      {models.length > 0 && (
-        <select value={model} onChange={(e) => select(e.target.value)}>
-          {models.map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
-      )}
-      {meters.map((m) => (
-        <div key={m.key}>
-          <small>
-            {m.key.replace("agent_cost_", "")} · {usd(m.used)} /{" "}
-            {m.limit === null ? t("Unlimited") : usd(m.limit)}
-          </small>
-          {m.limit !== null && <progress max={m.limit} value={m.used} />}
-          <small>{m.resetsAt}</small>
-        </div>
-      ))}
-      {status && <p>{t(status)}</p>}
-      {status === "Sign in to Flowcy" ? (
-        <button
-          className="primary"
-          onClick={() => {
-            sessionStorage.agent = project.id;
-            login();
-          }}
-        >
-          {t("Sign In")}
-        </button>
-      ) : (
-        status && <button onClick={refresh}>{t("Retry")}</button>
-      )}
-      {history.map((msg, i) => (
-        <p key={i}>{msg}</p>
-      ))}
-      <div className="push" />
-      <small>{t("Only your request is sent to Flowcy.")}</small>
-      <textarea
-        value={draft}
-        placeholder={t("Describe a flowchart or style…")}
-        onChange={(e) => {
-          type(e.target.value);
-          if (!location.pathname.startsWith("/r/"))
-            sessionStorage.setItem(key, e.target.value);
-        }}
-      />
-      {running ? (
-        <button onClick={() => ctrl.current?.abort()}>{t("Cancel")}</button>
-      ) : (
-        <button
-          className="primary"
-          onClick={send}
-          disabled={
-            !draft.trim() ||
-            !model ||
-            meters.some((m) => m.limit !== null && m.used >= m.limit)
-          }
-        >
-          <Send />
-          {t("Draw diagram")}
-        </button>
-      )}
-    </aside>
   );
 }

@@ -21,6 +21,8 @@ import UniformTypeIdentifiers
   var query = ""
   var project: Project?
   var editor: Editor?
+  var live: RoomSession?
+  var remoteSaved = 0
   var panel = ""
   var incomingStyle: DrawingStyle?
   var styleInstalled = false
@@ -47,9 +49,9 @@ import UniformTypeIdentifiers
   var tab = 0
   var multi = false
   var agent = false
-  var chat = DrawingChat()
+  var chat = DrawingChat(preferences: .standard)
   var alertLink: URL?
-  var dirty: Bool { editor?.revision != saved && editor != nil }
+  var dirty: Bool { editor != nil && (editor?.revision != saved || (live?.remoteRevision ?? 0) != remoteSaved) }
   func run(_ text: String, _ action: @escaping @MainActor (Library) async throws -> Void) {
     guard let library else { return }
     Task {
@@ -65,7 +67,7 @@ import UniformTypeIdentifiers
   func start(_ requested: String?) async {
     if library != nil { return }
     do {
-      var root = URL.applicationSupportDirectory.appending(path: "FlowcyDraw")
+      var root = DrawingStorage.applicationSupport.appending(path: "FlowcyDraw")
       #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         let review = args.contains("-Review")
@@ -100,10 +102,15 @@ import UniformTypeIdentifiers
           try await open(id, lib)
           agent = args.contains("-Agent")
           if args.contains("-Share") { panel = "Share" }
+          if args.contains("-ReviewRequest"), let editor, let project {
+            live = try await RoomSession.reviewRequest(editor, title: project.name, root: root)
+          }
         }
       #endif
       #if DEBUG
         if review && args.contains("-Styles") { panel = "Drawing Styles" }
+        if review && args.contains("-JoinRoom") { panel = "Join Room" }
+        if review && args.contains("-SignIn") { panel = "Sign In" }
       #endif
       if !queuedURLs.isEmpty {
         let urls = queuedURLs
@@ -134,24 +141,51 @@ import UniformTypeIdentifiers
     } catch { self.error = error.localizedDescription }
   }
   func open(_ id: String, _ lib: Library) async throws {
-    if dirty { try await save() }
+    editor?.finishText()
+    try await save()
     let (p, s) = try await lib.open(id)
+    if p.roomID != nil {
+      await Account.shared.restore()
+      guard let device = Account.shared.roomDevice, device == p.roomDevice else {
+        throw DrawingError.permission
+      }
+    }
+    let ed = Editor(scene: s, shared: p.roomID != nil)
+    let session = p.roomID.map { RoomSession(editor: ed, room: $0, device: p.roomDevice) }
+    display(p, ed, session)
+  }
+
+  func display(_ p: Project, _ ed: Editor, _ session: RoomSession?) {
     project = p
     chat.stop()
-    chat = DrawingChat()
-    editor = Editor(scene: s)
-    saved = 0
+    chat = DrawingChat(storage: chatStorage(p.id), preferences: .standard)
+    editor = ed
+    live = session
+    saved = ed.revision
+    remoteSaved = session?.remoteRevision ?? 0
     agent = false
   }
+  /// Each document keeps its own agent chat in the library on this device.
+  private func chatStorage(_ id: String) -> ChatStorage? {
+    guard let library else { return nil }
+    return ChatStorage(
+      load: { try? await library.chat(id) },
+      save: { data in try? await library.saveChat(id, data) })
+  }
   func save() async throws {
+    live?.stageChanges()
     while saving { try await Task.sleep(for: .milliseconds(40)) }
     guard let lib = library, let ed = editor, var p = project, dirty else { return }
     saving = true
     defer { saving = false }
     repeat {
       let rev = ed.revision
-      p = try await lib.save(p.id, scene: ed.committedScene, expected: p.revision)
+      let remote = live?.remoteRevision ?? 0
+      p = try await lib.save(
+        p.id, scene: ed.committedScene, expected: p.revision, remote: rev == saved)
+      guard editor === ed else { return }
       saved = rev
+      remoteSaved = remote
       project = p
     } while dirty
     catalog = try await lib.catalog()
@@ -160,8 +194,9 @@ import UniformTypeIdentifiers
     run("Saving") { _ in
       try await self.save()
       self.project = nil
+      self.live = nil
       self.chat.stop()
-      self.chat = DrawingChat()
+      self.chat = DrawingChat(preferences: .standard)
       self.editor = nil
       self.agent = false
     }
@@ -192,9 +227,8 @@ import UniformTypeIdentifiers
     run("Reading drawings") { lib in
       for u in urls {
         if !u.isFileURL {
-          if u.host == "draw.flowcy.app" && u.path.hasPrefix("/r/") {
-            self.title = u.lastPathComponent
-            self.panel = "Live Room"
+          if let id = RoomInvitation.identifier(in: u.absoluteString) {
+            self.join(id)
           }
           continue
         }
@@ -235,16 +269,23 @@ import UniformTypeIdentifiers
       }
     }
   }
+  var accessibleProjects: [Project] {
+    let device = Account.shared.roomDevice
+    return catalog.projects.filter {
+      $0.roomID == nil || (device != nil && $0.roomDevice == device)
+    }
+  }
   var projects: [Project] {
-    catalog.projects.filter { p in
+    accessibleProjects.filter { p in
       guard (filter == "Trash") == (p.trashed != nil) else { return false }
-      if filter == "Shared" { return false }
+      if p.roomID != nil && filter == "Private" { return false }
       let names = catalog.labels.filter { catalog.contains(p.id, in: $0.id) }.map(\.name)
       guard
         query.isEmpty
           || ([p.name, p.search] + names).joined(separator: " ").localizedCaseInsensitiveContains(
             query)
       else { return false }
+      if filter == "Shared" { return p.roomID != nil }
       return ["Projects", "All Projects", "Private", "Trash", "Recent Activity"].contains(filter)
         || names.isEmpty && filter == "Unfiled" || catalog.contains(p.id, in: filter)
     }
@@ -256,6 +297,7 @@ public struct Workspace: View {
   @State var inspectorWidth: CGFloat = 390
   @State var resizeStart: CGFloat?
   @Environment(\.scenePhase) private var phase
+  @Environment(\.colorScheme) var colorScheme
   @Environment(\.openURL) var openURL
   @Environment(\.openWindow) var openWindow
   @AppStorage("welcomed") var welcomed = false
@@ -263,21 +305,43 @@ public struct Workspace: View {
   @State var shareURL: URL?
   private let requested: String?
   public init(project: String? = nil) { requested = project }
-  public var body: some View {
-    @Bindable var model = m
-    Group {
-      if let e = m.editor, let p = m.project { editor(e, p).id(p.id) } else { dashboard }
-    }
-    .tint(Color(red: 0.35, green: 0.29, blue: 0.76))
-    .task {
-      await m.start(requested)
-      if !welcomed && requested == nil && m.editor == nil && m.panel.isEmpty
-        && !ProcessInfo.processInfo.arguments.contains("-Review")
-        && !ProcessInfo.processInfo.arguments.contains("-SkipWelcome")
-      {
-        m.panel = "Welcome"
+  private var workspaceContent: some View {
+    ZStack {
+      if let e = m.editor, let p = m.project {
+        editor(e, p).id(p.id)
+      } else if let live = m.live {
+        JoiningRoom(live).overlay(alignment: .topLeading) {
+          Button("Cancel") { m.live = nil }.padding()
+        }
+      } else {
+        dashboard
       }
     }
+    .disabled(!m.busy.isEmpty)
+    .tint(Color(red: 0.35, green: 0.29, blue: 0.76))
+    .task { await Account.shared.restore() }
+    .task(id: Account.shared.isSignedIn) { await m.syncClosedRooms() }
+    .task(id: m.live.map { $0.id.uuidString + "/" + String($0.retry) }) {
+      guard let live = m.live else { return }
+      await live.connect()
+    }
+    .onChange(of: m.live?.editor != nil) { _, ready in
+      if ready, let session = m.live, m.editor == nil {
+        m.run("Opening") { try await m.openJoined(session, $0) }
+      }
+    }
+    .task { await startWorkspace() }
+  }
+
+  private func startWorkspace() async {
+    await m.start(requested)
+    guard !welcomed, requested == nil, m.editor == nil, m.live == nil, m.panel.isEmpty else { return }
+    let args = ProcessInfo.processInfo.arguments
+    if !args.contains("-Review") && !args.contains("-SkipWelcome") { m.panel = "Welcome" }
+  }
+
+  public var body: some View {
+    workspaceContent
     .overlay(alignment: .bottom) {
       if m.styleInstalled {
         Label("Style installed", systemImage: "checkmark.circle.fill").padding()
@@ -293,6 +357,7 @@ public struct Workspace: View {
       if p == .active && m.editor == nil {
         Task { await m.sync() }
       } else if p == .background && m.dirty {
+        m.live?.stageChanges()
         m.run("Saving") { _ in try await m.save() }
       }
     }
@@ -300,6 +365,7 @@ public struct Workspace: View {
       if let url = event.webpageURL { m.receive([url], as: "Join Room") }
     }
     .onOpenURL { url in
+      if url.scheme == "flowcydraw", url.host == "signed-in" { return }
       if url.isFileURL && url.pathExtension.lowercased() == "flowcystyle" {
         do {
           m.incomingStyle = try StyleDocument.read(url)
@@ -360,6 +426,9 @@ public struct Workspace: View {
     .sensoryFeedback(.success, trigger: m.saved)
     .sensoryFeedback(.selection, trigger: m.editor != nil)
     .sensoryFeedback(.selection, trigger: m.filter)
+    .sensoryFeedback(.selection, trigger: m.panel) { _, panel in
+      panel == "Sign In" || panel == "Join Room" || panel == "Live Room"
+    }
   }
   func confirm() {
     let action = m.askDelete
@@ -408,6 +477,24 @@ public struct Workspace: View {
     }
   }
   var sidebar: some View {
+    #if os(macOS)
+      sidebarList.safeAreaBar(edge: .bottom, spacing: 0) {
+        AccountSection { m.panel = "Sign In" }
+          .padding(.horizontal, 16).padding(.vertical, 10)
+          .overlay(alignment: .top) { Divider().padding(.horizontal, 12) }
+      }
+    #else
+      VStack(spacing: 0) {
+        sidebarList
+        AccountSection { m.panel = "Sign In" }
+          .padding(.horizontal, 16).padding(.vertical, 8)
+          .glassEffect(.regular.interactive())
+          .padding(.horizontal, 16).padding(.vertical, 8)
+      }
+      .background(UIDevice.current.userInterfaceIdiom == .phone ? Color(uiColor: .systemGroupedBackground) : .clear)
+    #endif
+  }
+  private var sidebarList: some View {
     List {
       Section {
         Label("FlowcyDraw", systemImage: "scribble.variable").font(.title2.bold()).foregroundStyle(
@@ -450,6 +537,7 @@ public struct Workspace: View {
           nav(l.name, l.cloudAccount == nil ? "folder" : "icloud", l.id)
             .contextMenu {
               Button("Rename") { m.action("Rename Collection", nil, l) }
+              Divider()
               Button("Delete Collection", role: .destructive) {
                 m.label = l
                 m.askDelete = "Delete Collection"
@@ -472,7 +560,9 @@ public struct Workspace: View {
         Text("Collections")
       }
       Button("Replay Welcome") { m.panel = "Welcome" }
-    }.listStyle(.sidebar).buttonStyle(.plain)
+    }
+    .listStyle(.sidebar)
+    .buttonStyle(.plain)
   }
   func nav(_ title: String, _ icon: String, _ id: String) -> some View {
     Button {
@@ -492,10 +582,9 @@ public struct Workspace: View {
     return GeometryReader { g in
       HStack(spacing: 0) {
         if m.filter == "Shared" {
-          RoomLibrary { room in
-            m.title = "room-" + room
-            m.panel = "Live Room"
-          }
+          RoomLibrary(offline: m.accessibleProjects.compactMap { p in
+            p.trashed == nil ? p.roomID.map { ($0, p.name) } : nil
+          }, query: m.query) { room in m.join("room-" + room) }
         } else if m.filter == "Recent Activity" {
           activity
         } else {
@@ -547,13 +636,17 @@ public struct Workspace: View {
           m.multi.toggle()
           m.selected = []
         }
+        Divider()
         Button("Open Drawing") { m.picker = "Open Drawing" }
         Button("Add Folder") { m.picker = "Add Folder" }
+        Divider()
         Button("Import as Copy") { m.picker = "Import as Copy" }
         Button("Import to iCloud") { m.picker = "Import to iCloud" }.disabled(!m.cloudReady)
         Button("Import from Excalidraw") { m.panel = "Import from Excalidraw" }
+        Divider()
         Button("Join Room") { m.action("Join Room") }
         Button("New Collection") { m.action("New Collection") }
+        Divider()
         Button("Drawing Styles") { m.panel = "Drawing Styles" }
         Button("Refresh") { Task { await m.sync() } }
         Button("Replay Welcome") { m.panel = "Welcome" }
@@ -628,9 +721,9 @@ public struct Workspace: View {
         Text(p.name).font(.headline).lineLimit(1).padding(.top, 4)
         HStack(spacing: 4) {
           Image(
-            systemName: p.source == .cloud
+            systemName: p.roomID != nil ? "person.2" : p.source == .cloud
               ? "icloud" : p.source == .external ? "folder" : "internaldrive")
-          Text(LocalizedStringKey(p.status.isEmpty ? p.source.rawValue : p.status))
+          Text(LocalizedStringKey(p.status.isEmpty ? (p.roomID != nil ? "Shared" : p.source.rawValue) : p.status))
           Text("·")
           Text(p.modified, style: .relative)
         }.foregroundStyle(.secondary).font(.caption).lineLimit(1)
@@ -649,6 +742,7 @@ public struct Workspace: View {
   @ViewBuilder func actions(_ p: Project) -> some View {
     if p.trashed != nil {
       Button("Restore") { m.run("Restoring") { try await $0.trash(p.id, restore: true) } }
+      Divider()
       Button("Delete Now", role: .destructive) {
         m.picked = p
         m.askDelete = "Delete Now"
@@ -660,6 +754,7 @@ public struct Workspace: View {
       #else
         Button("Open in New Window") { openWindow(id: "drawing", value: p.id) }
       #endif
+      Divider()
       Button("Rename") { m.action("Rename Drawing", p) }
       if p.source != .cloud && m.cloudReady {
         Button("Copy to iCloud") {
@@ -675,6 +770,7 @@ public struct Workspace: View {
       }
       Button("Add to Collection") { m.action("Add to Collection", p) }
       if p.source == .external {
+        Divider()
         Button("Locate") {
           m.picked = p
           m.picker = "Locate"
@@ -682,8 +778,10 @@ public struct Workspace: View {
         Button("Retry") { Task { await m.sync() } }
       }
       #if os(macOS)
+        if p.source != .external { Divider() }
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([p.url]) }
       #endif
+      Divider()
       if p.source == .external {
         Button("Remove from Projects", role: .destructive) {
           m.picked = p
@@ -698,20 +796,22 @@ public struct Workspace: View {
     }
   }
   var activity: some View {
-    ScrollView {
+    let projects = Dictionary(uniqueKeysWithValues: m.accessibleProjects.map { ($0.id, $0) })
+    let events = m.catalog.events.filter { projects[$0.project] != nil }
+    return ScrollView {
       VStack(alignment: .leading, spacing: 16) {
         Text("Recent Activity").font(.custom("ChalkboardSE-Bold", size: 20))
-        if m.catalog.events.isEmpty {
+        if events.isEmpty {
           Text("Changes will appear here.").foregroundStyle(.secondary)
         }
-        let days = Dictionary(grouping: m.catalog.events) {
+        let days = Dictionary(grouping: events) {
           Calendar.current.startOfDay(for: $0.date)
         }
         ForEach(days.keys.sorted(by: >), id: \.self) { day in
           Text(day, format: .dateTime.weekday(.wide).day().month()).font(.caption.bold())
             .foregroundStyle(.secondary)
           ForEach(days[day] ?? []) { e in
-            if let p = m.catalog.projects.first(where: { $0.id == e.project }) {
+            if let p = projects[e.project] {
               HStack(alignment: .top) {
                 Image(systemName: "person.circle.fill").font(.title2).foregroundStyle(.indigo)
                 VStack(alignment: .leading, spacing: 5) {
@@ -780,7 +880,7 @@ public struct AgentSettings: View {
   public var body: some View {
     TabView {
       Tab("Drawing Styles", systemImage: "paintpalette") { DrawingStyles(embedded: true) }
-      Tab("Local agents", systemImage: "terminal") { LocalAgentSettings(embedded: true) }
+      Tab("Agent Clients", systemImage: "terminal") { LocalAgentSettings(embedded: true) }
     }.frame(width: 740, height: 610)
   }
 }

@@ -19,7 +19,7 @@ const chapters = [
   ],
   [
     "Draw together",
-    "Invite others to a live room and work on a copy of your drawing.",
+    "Invite others to edit your drawing together in real time.",
   ],
 ];
 

@@ -14,7 +14,7 @@ import Testing
   for style in DrawingStyle.starters {
     let bytes = try style.data()
     #expect(try DrawingStyle(data: bytes) == style)
-    #expect(try Diagram.action(String(decoding: bytes, as: UTF8.self)) == .saveStyle(style))
+    #expect(try DrawingAction.tool("save_style_preset", arguments: bytes) == .saveStyle(style))
     let preview = DrawingStyle.preview(style)
     #expect(preview.visible.count == 8)
     #expect(Ink.render(preview, size: CGSize(width: 800, height: 180)) != nil)
@@ -91,7 +91,7 @@ import Testing
     .appending(path: "../../shared/fixtures/styles/Honeycomb.flowcystyle")
   let bytes = try Data(contentsOf: url)
   let style = try DrawingStyle(data: bytes)
-  #expect(try Diagram.action(String(decoding: bytes, as: UTF8.self)) == .saveStyle(style))
+  #expect(try DrawingAction.tool("save_style_preset", arguments: bytes) == .saveStyle(style))
   #expect(try DrawingStyle(data: style.data()) == style)
   let preview = DrawingStyle.preview(style)
   let restored = try Scene(data: preview.data())

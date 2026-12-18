@@ -16,21 +16,26 @@ import (
 
 	"flowcydraw/internal/migrations"
 
+	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/redis/go-redis/v9"
 	"github.com/tursodatabase/libsql-client-go/libsql"
 	_ "modernc.org/sqlite"
 )
 
 type Server struct {
-	DB    *sql.DB
-	Root  string
-	Cache *redis.Client
-	mu    sync.Mutex
-	feeds map[string]map[chan []byte]bool
+	DB             *sql.DB
+	Root           string
+	Cache          *redis.Client
+	clientID       string
+	accessVerifier *oidc.IDTokenVerifier
+	mu             sync.Mutex
+	feeds          map[string]map[chan []byte]bool
 }
 type Result map[string]any
 type Payload struct {
+	profileName                                                        string // Set only from the authenticated session.
 	Room, Device, Pub, Title, Envelope, Body, Role, Target, Client, ID string
+	PreviousTitle                                                      string
 	Epoch, Seq, ClientSeq                                              int64
 	Envelopes                                                          map[string]string
 }
@@ -63,13 +68,22 @@ func Open(path string) (*Server, error) {
 		return nil, e
 	}
 	s := &Server{DB: d, Root: os.Getenv("NEXT_PUBLIC_APP_URL"), feeds: map[string]map[chan []byte]bool{}}
+	s.clientID = os.Getenv("FLOWCY_CLIENT_ID")
+	if s.clientID == "" || s.clientID == "replace_me" {
+		s.clientID = publicClientID
+	}
+	s.accessVerifier = newAccessVerifier(rxAuthIssuer + "/.well-known/jwks.json")
 	if s.Root == "" {
 		s.Root = "http://localhost:3000"
 	}
 	return s, nil
 }
 
-var denied = errors.New("access denied")
+var (
+	denied       = errors.New("access denied")
+	wrongSession = errors.New("device requires its registered account")
+	roomConflict = errors.New("room state changed")
+)
 
 func write(w http.ResponseWriter, value any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -98,17 +112,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.auth(w, r, route)
 		return
 	}
-	user, token, err := s.identity(r)
+	session, err := s.identity(r)
+	user := session.User
 	if err != nil || user == "" {
 		http.Error(w, "Sign in required", 401)
 		return
 	}
 	if route == "me" {
-		write(w, Result{"user": user})
+		me := Result{"user": user}
+		if session.Picture != "" {
+			me["picture"] = session.Picture
+		}
+		write(w, me)
 		return
 	}
 	if strings.HasPrefix(route, "agent/") {
-		s.agent(w, r, route, token)
+		s.agent(w, r, route, session.Access)
 		return
 	}
 	if route == "events" || route == "presence" {
@@ -124,17 +143,35 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request", 400)
 		return
 	}
+	if route == "register" {
+		p.profileName = session.roomName(r.Context())
+	}
 	result, err := s.apply(r.Context(), user, route, p)
 	if err != nil {
-		if errors.Is(err, denied) || errors.Is(err, sql.ErrNoRows) {
-			http.Error(w, "Access denied", 403)
-		} else {
-			http.Error(w, "Could not save this operation", 409)
+		switch {
+		case errors.Is(err, wrongSession):
+			http.Error(w, "Sign in required", http.StatusUnauthorized)
+		case errors.Is(err, denied):
+			http.Error(w, "Access denied", http.StatusForbidden)
+		case errors.Is(err, roomConflict):
+			http.Error(w, "Refresh room state", http.StatusConflict)
+		default:
+			http.Error(w, "Service unavailable", http.StatusServiceUnavailable)
 		}
 		return
 	}
 	write(w, result)
 }
+
+// A missing invite or membership denies access. Once membership is
+// established, missing data must be retryable or clients may purge offline work.
+func accessError(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return denied
+	}
+	return err
+}
+
 func sealed(body string) bool {
 	b, e := base64.StdEncoding.DecodeString(body)
 	return e == nil && len(b) >= 29
@@ -193,21 +230,43 @@ func (s *Server) apply(ctx context.Context, user, route string, p Payload) (any,
 		if b, err := base64.StdEncoding.DecodeString(p.Pub); err != nil || len(b) != 32 {
 			return nil, denied
 		}
-		run("INSERT OR IGNORE INTO users VALUES(?,?)", user, user)
+		run("INSERT INTO users(id,name) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name WHERE excluded.name!='' AND users.name!=excluded.name", user, p.profileName)
 		run("INSERT OR IGNORE INTO devices VALUES(?,?,?)", p.Device, user, p.Pub)
+		if e != nil {
+			return nil, e
+		}
 	}
 	var pub string
 	if err := tx.QueryRow("SELECT pub FROM devices WHERE id=? AND user_id=?", p.Device, user).Scan(&pub); err != nil {
-		return nil, denied
+		// A different tab can replace the login cookie while this device still
+		// has unsent edits. Only a verified device can infer revocation from 403.
+		if route != "register" && errors.Is(err, sql.ErrNoRows) {
+			return nil, wrongSession
+		}
+		return nil, accessError(err)
 	}
 	if route == "register" {
 		if p.Pub != pub {
 			return nil, denied
 		}
-		return finish(Result{"user": user})
+		return finish(Result{"user": user, "name": p.profileName})
 	}
 	if route == "rooms" {
-		return rows(tx, "SELECT r.id,r.seq,r.epoch,r.updated,m.role,k.envelope,t.title FROM rooms r JOIN room_members m ON r.id=m.room_id LEFT JOIN room_keys k ON k.room_id=r.id AND k.device=m.device AND k.epoch=r.epoch LEFT JOIN room_metadata t ON t.room_id=r.id WHERE m.device=? AND r.deleted IS NULL AND (r.updated>? OR (r.updated=? AND r.id>?)) ORDER BY r.updated,r.id LIMIT 100", p.Device, p.Seq, p.Seq, p.ID)
+		// A library can unwrap approved titles without fetching each drawing's
+		// full membership and history. Pending devices only see a placeholder.
+		query := `SELECT r.id,r.seq,r.epoch,r.updated,m.role,k.envelope,t.title,d.pub AS owner
+			FROM rooms r JOIN room_members m ON r.id=m.room_id
+			LEFT JOIN room_keys k ON k.room_id=r.id AND k.device=m.device AND k.epoch=r.epoch AND m.role!='pending'
+			LEFT JOIN room_metadata t ON t.room_id=r.id AND m.role!='pending'
+			LEFT JOIN room_members o ON o.room_id=r.id AND o.role='owner' AND m.role!='pending'
+			LEFT JOIN devices d ON d.id=o.device
+			WHERE m.device=? AND r.deleted IS NULL AND (r.updated>? OR (r.updated=? AND r.id>?))
+			ORDER BY r.updated,r.id`
+		// Library views request the full index. Only incremental readers pass a cursor.
+		if p.Seq != 0 || p.ID != "" {
+			query += " LIMIT 100"
+		}
+		return rows(tx, query, p.Device, p.Seq, p.Seq, p.ID)
 	}
 	tables := map[string]string{"collections": "user_collections", "links": "user_collection_memberships", "preferences": "user_project_preferences", "metadata-keys": "user_metadata_keys"}
 	if t := tables[route]; t != "" {
@@ -224,12 +283,32 @@ func (s *Server) apply(ctx context.Context, user, route string, p Payload) (any,
 		if !sealed(p.Title) || !sealed(p.Body) || !sealed(p.Envelope) || len(p.Room) < 16 || len(p.Room) > 80 {
 			return nil, denied
 		}
-		run("INSERT INTO rooms(id,owner,updated) VALUES(?,?,?)", p.Room, user, now)
+		res, err := tx.Exec("INSERT INTO rooms(id,owner,updated) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING", p.Room, user, now)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, roomConflict
+		}
 		run("INSERT INTO room_members VALUES(?,?,?,'owner')", p.Room, user, p.Device)
 		run("INSERT INTO room_keys VALUES(?,?,1,?)", p.Room, p.Device, p.Envelope)
 		run("INSERT INTO room_metadata VALUES(?,?,1)", p.Room, p.Title)
 		run("INSERT INTO scene_snapshots VALUES(?,0,1,?)", p.Room, p.Body)
 		return finish(Result{"room": p.Room})
+	}
+	finishEvent := func(reply Result) (any, error) {
+		run("INSERT INTO room_events VALUES(?,?,?,?,?)", Token(), p.Room, p.Target, route, now)
+		run("UPDATE rooms SET updated=max(updated+1,?) WHERE id=?", now, p.Room)
+		result, err := finish(reply)
+		if err == nil {
+			// Membership and title changes don't advance the drawing sequence. Prompt
+			// connected editors to refetch their role-filtered state after commit.
+			switch route {
+			case "join", "approve", "decline", "remove", "rotate", "rename", "delete":
+				s.notify(p.Room, []byte("members"))
+			}
+		}
+		return result, err
 	}
 	if route == "join" {
 		res, err := tx.Exec("UPDATE room_invites SET redeemed=? WHERE id=? AND (redeemed IS NULL OR redeemed=?) AND revoked=0 AND expires>?", p.Device, p.ID, p.Device, now)
@@ -240,15 +319,25 @@ func (s *Server) apply(ctx context.Context, user, route string, p Payload) (any,
 			return nil, denied
 		}
 		if err = tx.QueryRow("SELECT i.room_id FROM room_invites i JOIN rooms r ON r.id=i.room_id WHERE i.id=? AND r.deleted IS NULL", p.ID).Scan(&p.Room); err != nil {
-			return nil, denied
+			return nil, accessError(err)
 		}
-		run("INSERT OR IGNORE INTO room_members VALUES(?,?,?,'pending')", p.Room, user, p.Device)
-		return finish(Result{"room": p.Room})
+		res, err = tx.Exec("INSERT OR IGNORE INTO room_members VALUES(?,?,?,'pending')", p.Room, user, p.Device)
+		if err != nil {
+			return nil, err
+		}
+		reply := Result{"room": p.Room}
+		if n, _ := res.RowsAffected(); n == 0 {
+			// An existing member can open the link without claiming a fresh
+			// invitation. The deferred rollback restores its redemption state.
+			return reply, nil
+		}
+		p.Target = p.Device
+		return finishEvent(reply)
 	}
 	var role string
 	var seq, epoch, paused int64
 	if err := tx.QueryRow("SELECT m.role,r.seq,r.epoch,r.paused FROM rooms r JOIN room_members m ON m.room_id=r.id WHERE r.id=? AND m.device=? AND r.deleted IS NULL", p.Room, p.Device).Scan(&role, &seq, &epoch, &paused); err != nil {
-		return nil, denied
+		return nil, accessError(err)
 	}
 	owner := role == "owner"
 	if route == "state" {
@@ -257,15 +346,26 @@ func (s *Server) apply(ctx context.Context, user, route string, p Payload) (any,
 		}
 		var envelope, title string
 		if err := tx.QueryRow("SELECT k.envelope,t.title FROM room_keys k JOIN room_metadata t ON t.room_id=k.room_id WHERE k.room_id=? AND k.epoch=? AND k.device=?", p.Room, epoch, p.Device).Scan(&envelope, &title); err != nil {
-			return nil, denied
+			return nil, err
 		}
-		members, err := rows(tx, "SELECT m.device,m.user_id,m.role,d.pub FROM room_members m JOIN devices d ON d.id=m.device WHERE m.room_id=? AND (m.role!='pending' OR ?=1)", p.Room, owner)
-		return Result{"seq": seq, "paused": paused, "role": role, "epoch": epoch, "title": title, "envelope": envelope, "members": members}, err
+		members, err := rows(tx, "SELECT m.device,m.user_id,CASE WHEN u.name!=u.id THEN u.name ELSE '' END AS name,m.role,d.pub FROM room_members m JOIN users u ON u.id=m.user_id JOIN devices d ON d.id=m.device WHERE m.room_id=? AND (m.role!='pending' OR ?=1)", p.Room, owner)
+		state := Result{"seq": seq, "paused": paused, "role": role, "epoch": epoch, "title": title, "envelope": envelope, "members": members}
+		// Check only the link the owner is displaying. A join on another
+		// invitation must not retire this one or reveal any invitation tokens.
+		if err == nil && owner && p.ID != "" {
+			var available bool
+			err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM room_invites WHERE id=? AND room_id=? AND redeemed IS NULL AND revoked=0 AND expires>?)", p.ID, p.Room, now).Scan(&available)
+			state["invitationActive"] = available
+		}
+		return state, err
 	}
 	if role == "pending" {
 		return nil, denied
 	}
-	if route == "history" && p.Epoch == epoch {
+	if route == "history" {
+		if p.Epoch != epoch {
+			return nil, roomConflict
+		}
 		var body string
 		var start int64
 		if p.Seq < 0 {
@@ -277,7 +377,10 @@ func (s *Server) apply(ctx context.Context, user, route string, p Payload) (any,
 		ops, err := rows(tx, "SELECT seq,body,client_id,client_seq FROM scene_operations WHERE room_id=? AND epoch=? AND seq>? ORDER BY seq LIMIT 100", p.Room, epoch, p.Seq)
 		return Result{"seq": seq, "start": start, "snapshot": body, "ops": ops}, err
 	}
-	if route == "asset" && epoch == p.Epoch && paused == 0 {
+	if route == "asset" {
+		if p.Epoch != epoch || paused != 0 {
+			return nil, roomConflict
+		}
 		return s.asset(ctx, p, role)
 	}
 	if role == "viewer" {
@@ -285,14 +388,19 @@ func (s *Server) apply(ctx context.Context, user, route string, p Payload) (any,
 	}
 	switch route {
 	case "append":
-		if p.Epoch != epoch || paused != 0 || !sealed(p.Body) || len(p.Client) > 128 || len(p.Client) < 8 || p.ClientSeq < 1 {
+		if p.Epoch != epoch || paused != 0 {
+			return nil, roomConflict
+		}
+		if !sealed(p.Body) || len(p.Client) > 128 || len(p.Client) < 8 || p.ClientSeq < 1 {
 			return nil, denied
 		}
 		var existing int64
-		if tx.QueryRow("SELECT seq FROM scene_operations WHERE room_id=? AND client_id=? AND client_seq=?", p.Room, p.Device+"/"+p.Client, p.ClientSeq).Scan(&existing) == nil {
+		if err := tx.QueryRow("SELECT seq FROM scene_operations WHERE room_id=? AND client_id=? AND client_seq=?", p.Room, p.Device+"/"+p.Client, p.ClientSeq).Scan(&existing); err == nil {
 			return Result{"seq": existing}, nil
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
 		}
-		if err := tx.QueryRow("UPDATE rooms SET seq=seq+1,updated=? WHERE id=? AND epoch=? AND paused=0 RETURNING seq", now, p.Room, epoch).Scan(&seq); err != nil {
+		if err := tx.QueryRow("UPDATE rooms SET seq=seq+1,updated=max(updated+1,?) WHERE id=? AND epoch=? AND paused=0 RETURNING seq", now, p.Room, epoch).Scan(&seq); err != nil {
 			return nil, err
 		}
 		run("INSERT INTO scene_operations VALUES(?,?,?,?,?,?)", p.Room, seq, p.Device+"/"+p.Client, p.ClientSeq, epoch, p.Body)
@@ -302,7 +410,10 @@ func (s *Server) apply(ctx context.Context, user, route string, p Payload) (any,
 		}
 		return result, err
 	case "snapshot":
-		if seq != p.Seq || epoch != p.Epoch || paused != 0 || !sealed(p.Body) {
+		if seq != p.Seq || epoch != p.Epoch || paused != 0 {
+			return nil, roomConflict
+		}
+		if !sealed(p.Body) {
 			return nil, denied
 		}
 		run("INSERT OR IGNORE INTO scene_snapshots VALUES(?,?,?,?)", p.Room, seq, epoch, p.Body)
@@ -311,6 +422,20 @@ func (s *Server) apply(ctx context.Context, user, route string, p Payload) (any,
 			return nil, denied
 		}
 		switch route {
+		case "rename":
+			if p.Epoch != epoch || paused != 0 {
+				return nil, roomConflict
+			}
+			if !sealed(p.Title) {
+				return nil, denied
+			}
+			res, err := tx.Exec("UPDATE room_metadata SET title=?,rev=rev+1 WHERE room_id=? AND title=?", p.Title, p.Room, p.PreviousTitle)
+			if err != nil {
+				return nil, err
+			}
+			if n, _ := res.RowsAffected(); n != 1 {
+				return nil, roomConflict
+			}
 		case "invite":
 			id := Token()
 			run("INSERT INTO room_invites(id,room_id,expires) VALUES(?,?,?)", id, p.Room, now+3600000)
@@ -318,7 +443,10 @@ func (s *Server) apply(ctx context.Context, user, route string, p Payload) (any,
 		case "revoke":
 			run("UPDATE room_invites SET revoked=1 WHERE id=? AND room_id=?", p.ID, p.Room)
 		case "approve":
-			if epoch != p.Epoch || paused != 0 || !sealed(p.Envelope) || (p.Role != "editor" && p.Role != "viewer") {
+			if epoch != p.Epoch || paused != 0 {
+				return nil, roomConflict
+			}
+			if !sealed(p.Envelope) || (p.Role != "editor" && p.Role != "viewer") {
 				return nil, denied
 			}
 			res, err := tx.Exec("UPDATE room_members SET role=? WHERE room_id=? AND device=? AND role='pending'", p.Role, p.Room, p.Target)
@@ -326,18 +454,35 @@ func (s *Server) apply(ctx context.Context, user, route string, p Payload) (any,
 				return nil, err
 			}
 			if n, _ := res.RowsAffected(); n != 1 {
-				return nil, denied
+				return nil, roomConflict
 			}
 			run("INSERT INTO room_keys VALUES(?,?,?,?)", p.Room, p.Target, epoch, p.Envelope)
-		case "remove":
-			if p.Target == p.Device {
-				return nil, denied
+		case "decline":
+			// A pending device never received a key. Reject it without pausing
+			// active editors or invalidating invitations for other devices.
+			res, err := tx.Exec("DELETE FROM room_members WHERE room_id=? AND device=? AND role='pending'", p.Room, p.Target)
+			if err != nil {
+				return nil, err
 			}
-			run("DELETE FROM room_members WHERE room_id=? AND device=? AND role!='owner'", p.Room, p.Target)
+			if n, _ := res.RowsAffected(); n != 1 {
+				return nil, roomConflict
+			}
+			run("UPDATE room_invites SET revoked=1 WHERE room_id=? AND redeemed=?", p.Room, p.Target)
+		case "remove":
+			res, err := tx.Exec("DELETE FROM room_members WHERE room_id=? AND device=? AND role IN ('editor','viewer')", p.Room, p.Target)
+			if err != nil {
+				return nil, err
+			}
+			if n, _ := res.RowsAffected(); n != 1 {
+				return nil, roomConflict
+			}
 			run("UPDATE room_invites SET revoked=1 WHERE room_id=?", p.Room)
 			run("UPDATE rooms SET paused=1 WHERE id=?", p.Room)
 		case "rotate":
-			if paused != 1 || seq != p.Seq || epoch+1 != p.Epoch || !sealed(p.Body) || !sealed(p.Title) {
+			if paused != 1 || seq != p.Seq || epoch+1 != p.Epoch {
+				return nil, roomConflict
+			}
+			if !sealed(p.Body) || !sealed(p.Title) {
 				return nil, denied
 			}
 			members, err := rows(tx, "SELECT device FROM room_members WHERE room_id=? AND role!='pending'", p.Room)
@@ -361,9 +506,7 @@ func (s *Server) apply(ctx context.Context, user, route string, p Payload) (any,
 			return nil, denied
 		}
 	}
-	run("INSERT INTO room_events VALUES(?,?,?,?,?)", Token(), p.Room, p.Target, route, now)
-	run("UPDATE rooms SET updated=? WHERE id=?", now, p.Room)
-	return finish(Result{"ok": true})
+	return finishEvent(Result{"ok": true})
 }
 func (s *Server) broadcast(room string, b []byte) {
 	s.mu.Lock()

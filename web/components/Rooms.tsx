@@ -1,15 +1,161 @@
 import { t } from "../lib/i18n";
-import { useState, useEffect } from "react";
-import { Users, Link2, Lock } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import {
+  Users,
+  Link2,
+  Lock,
+  X,
+  ArrowLeft,
+  UserPlus,
+  Copy,
+  Check,
+  CloudOff,
+} from "lucide-react";
 import {
   device,
   api,
   login,
+  loginTo,
   LiveRoom,
-  startRoom,
+  interrupted,
+  HttpFailure,
+  type Member,
 } from "../lib/collaboration/client";
-import { type Scene, create } from "../lib/projects";
+import { readCopy, vault } from "../lib/collaboration/storage";
+import { unwrap, unseal } from "../lib/collaboration/crypto";
 import Editor from "./Editor";
+import { memberName } from "../lib/collaboration/members";
+
+function invitationPath(text: string) {
+  const url = URL.parse(text.trim());
+  if (
+    !url ||
+    url.origin !== location.origin ||
+    url.username ||
+    url.password ||
+    !/^\/r\/[\w-]{1,128}$/.test(url.pathname) ||
+    url.pathname === "/r/room-"
+  )
+    return;
+  return url.pathname;
+}
+
+type OpenRoom = { open: (path: string) => void };
+export function JoinRoom({ account, open }: { account?: string } & OpenRoom) {
+  const field = useRef<HTMLInputElement>(null);
+  const [link, setLink] = useState("");
+  const [pasteFailed, setPasteFailed] = useState(false);
+  const path = invitationPath(link);
+  const invalid = !!link && !path;
+  return (
+    <form
+      className="joinRoom"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!path || account === undefined) return;
+        if (account) open(path);
+        else loginTo(path);
+      }}
+    >
+      <div className="joinArt" aria-hidden="true">
+        <svg viewBox="0 0 200 104" fill="currentColor">
+          <circle
+            cx="124"
+            cy="61"
+            r="28"
+            fill="#ff9f2138"
+            stroke="#f4931a"
+            strokeWidth="2.5"
+          />
+          <g transform="rotate(-9 80 46)" stroke="currentColor">
+            <rect
+              x="44"
+              y="20"
+              width="72"
+              height="52"
+              rx="12"
+              fillOpacity=".2"
+              strokeWidth="2.5"
+            />
+            <path d="M38 14h84v64H38z" fill="none" strokeDasharray="4 3" />
+            <g fill="var(--paper)" strokeWidth="1.5">
+              <circle cx="38" cy="14" r="3.5" />
+              <circle cx="122" cy="14" r="3.5" />
+              <circle cx="38" cy="78" r="3.5" />
+              <circle cx="122" cy="78" r="3.5" />
+            </g>
+          </g>
+          <path d="M41 68 16 77l9 4-8 10 5 4 8-11 6 8z" />
+          <path d="M151 62l26 11-10 3 8 11-5 4-8-12-6 9z" fill="#f4931a" />
+        </svg>
+      </div>
+      <h3>{t("Join a shared drawing")}</h3>
+      <p>{t("Paste the invitation link from the room owner.")}</p>
+      <label htmlFor="roomLink">{t("Invitation link")}</label>
+      <div className="roomLink">
+        <Link2 />
+        <input
+          id="roomLink"
+          ref={field}
+          type="url"
+          required
+          autoComplete="off"
+          placeholder={location.origin + "/r/…"}
+          value={link}
+          aria-invalid={invalid}
+          aria-describedby="roomLinkHint"
+          onChange={(event) => {
+            setPasteFailed(false);
+            setLink(event.target.value);
+          }}
+        />
+        {link ? (
+          <button
+            type="button"
+            aria-label={t("Clear link")}
+            onClick={() => {
+              setLink("");
+              field.current?.focus();
+            }}
+          >
+            <X />
+          </button>
+        ) : (
+          navigator.clipboard?.readText && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  setLink((await navigator.clipboard.readText()).trim());
+                  setPasteFailed(false);
+                } catch {
+                  setPasteFailed(true);
+                }
+                field.current?.focus();
+              }}
+            >
+              {t("Paste")}
+            </button>
+          )
+        )}
+      </div>
+      <small id="roomLinkHint" role="status">
+        {invalid
+          ? t("Enter a FlowcyDraw invitation URL.")
+          : pasteFailed
+            ? t("Paste the link directly into the field.")
+            : ""}
+      </small>
+      <button className="primary" disabled={!path || account === undefined}>
+        {t(account === "" ? "Sign In to Join" : "Join Room")}
+      </button>
+      <small className="roomPrivacy">
+        <Lock /> {t("The owner approves each new device.")}
+      </small>
+    </form>
+  );
+}
+
 function SignIn() {
   return (
     <button className="primary" onClick={login}>
@@ -17,98 +163,155 @@ function SignIn() {
     </button>
   );
 }
-export function Rooms() {
-  const [rooms, set] =
-      useState<{ id: string; role: string; title: string }[]>(),
+type RoomRow = { id: string; role: string; title: string };
+type RoomIndex = {
+  id: string;
+  role: string;
+  epoch: number;
+  title: string | null;
+  owner: string | null;
+  envelope: string | null;
+};
+export function Rooms({ open }: OpenRoom) {
+  const [rooms, set] = useState<RoomRow[]>(),
     [error, fail] = useState("");
   useEffect(() => {
-    void (async () => {
+    let cancelled = false;
+    async function list() {
       const me = await device();
-      const rows = await api<{ id: string; role: string }[]>("rooms", {
-        device: me.device,
-      });
-      set(
-        await Promise.all(
-          rows.map(async (row) => {
-            const room = new LiveRoom(row.id, me);
+      try {
+        const rows = await api<RoomIndex[]>("rooms", {
+          device: me.device,
+        });
+        // The index contains enough information to read the title. Open the
+        // history and download the drawing only when the user selects it.
+        const items = await Promise.all(
+          rows.map(async ({ id, role, epoch, owner, envelope, title }) => {
+            if (role === "pending")
+              return { id, role, title: t("Waiting for approval") };
+            const prefix = id + "/" + epoch + "/";
             try {
-              if (await room.connect()) return { ...row, title: room.title };
-            } finally {
-              room.close();
+              if (envelope && owner && title) {
+                const key = await unwrap(me.keys, envelope, prefix + "key/" + me.device, owner);
+                return { id, role, title: await unseal<string>(key, prefix + "title", title) };
+              }
+            } catch {
+              // One unreadable entry must not hide other drawings.
             }
-            return { ...row, title: t("Waiting for approval") };
+            return { id, role, title: t("Drawing unavailable") };
           }),
-        ),
-      );
-    })().catch((e) => fail(e.message));
+        );
+        if (!cancelled) set(items);
+      } catch (e) {
+        if (!interrupted(e)) throw e;
+        const items: RoomRow[] = [];
+        for (const [owner, room] of await (
+          await vault()
+        ).getAllKeys("copies")) {
+          if (owner !== me.device) continue;
+          const copy = await readCopy(me, room);
+          if (copy)
+            items.push({ id: room, title: copy.title, role: copy.role });
+        }
+        if (!cancelled) set(items);
+      }
+    }
+    const refresh = () =>
+      void list()
+        .then(() => fail(""))
+        .catch((e) => fail(e.message));
+    refresh();
+    window.addEventListener("online", refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("online", refresh);
+    };
   }, []);
   return (
     <div className="stack">
       <h2>{t("Shared drawings")}</h2>
       {error ? (
-        <SignIn />
+        error === "Sign in to Flowcy" ? (
+          <SignIn />
+        ) : (
+          <p>{t(error)}</p>
+        )
       ) : rooms?.length === 0 ? (
         <p>{t("Start a room from a drawing or open an invitation.")}</p>
       ) : (
         rooms?.map((r) => (
-          <a key={r.id} href={"/r/room-" + r.id}>
+          <button key={r.id} onClick={() => open("/r/room-" + r.id)}>
             <Lock />
             {r.title} · {t(r.role)}
-          </a>
+          </button>
         ))
       )}
     </div>
   );
 }
-export function RoomEntry({ invitation }: { invitation: string }) {
+export function RoomEntry({
+  invitation,
+  leave,
+}: {
+  invitation: string;
+  leave: () => void;
+}) {
   const [active, set] = useState<LiveRoom>(),
     [error, fail] = useState(""),
-    [msg, status] = useState("Checking invitation…"),
-    [, tick] = useState(0);
+    [key, pending] = useState(""),
+    [status, update] = useState("Checking invitation…");
   useEffect(() => {
     let room: LiveRoom | undefined,
       cancel = false,
       timer: number;
-    void (async () => {
-      const me = await device();
-      const rid = invitation.startsWith("room-")
-        ? invitation.slice(5)
-        : (
-            await api<{ room: string }>("join", {
-              id: invitation,
-              device: me.device,
-            })
-          ).room;
-      if (cancel) return;
-      room = new LiveRoom(rid, me);
-      room.notify = () => {
-        if (!cancel) {
-          if (room?.error) fail(room.error);
-          tick((n) => n + 1);
+    async function enter() {
+      try {
+        if (!room) {
+          const me = await device();
+          if (cancel) return;
+          const rid = invitation.startsWith("room-")
+            ? invitation.slice(5)
+            : (
+                await api<{ room: string }>("join", {
+                  id: invitation,
+                  device: me.device,
+                })
+              ).room;
+          if (cancel) return;
+          // Reopening works after the one-time invitation has expired.
+          history.replaceState(null, "", "/r/room-" + rid);
+          room = new LiveRoom(rid, me);
         }
-      };
-      while (!cancel) {
-        if (await room.connect()) {
-          if (!cancel) set(room);
+        const approved = await room.connect();
+        if (cancel) return;
+        if (approved) {
+          set(room);
           return;
         }
-        status(
-          t(
-            "Waiting for the owner to approve this device. Your public key is ",
-          ) + me.pub,
-        );
-        await new Promise<void>((r) => {
-          timer = window.setTimeout(r, 2300);
-        });
+        update("Waiting for the owner to approve this device.");
+        pending(room.me.pub);
+      } catch (e) {
+        if (cancel) return;
+        if (!interrupted(e)) {
+          fail(
+            e instanceof HttpFailure
+              ? e.message
+              : String(e instanceof Error ? e.message : e),
+          );
+          return;
+        }
+        update("Reconnecting…");
       }
-    })().catch((e) => fail(e.message));
+      timer = window.setTimeout(enter, 1200);
+    }
+    void enter();
     return () => {
       cancel = true;
       clearTimeout(timer);
       room?.close();
     };
   }, [invitation]);
-  if (active && !error)
+  if (active)
     return (
       <Editor
         scene={active.scene}
@@ -122,34 +325,44 @@ export function RoomEntry({ invitation }: { invitation: string }) {
           search: "",
         }}
         room={active}
-        leave={() => {
-          active.close();
-          location.href = "/";
-        }}
+        leave={leave}
       />
     );
   return (
     <main className="empty join">
       <img src="/icon.png" alt="" />
       <h2>{t("Join a drawing")}</h2>
-      <p>{t(error || msg)}</p>
-      {error && <SignIn />}
-      <a href="/">{t("Projects")}</a>
+      <p role="status">{t(error || status)}</p>
+      {key && !error && (
+        <div className="deviceKey">
+          <b>{t("Your public key")}</b>
+          <code>{key}</code>
+        </div>
+      )}
+      {error === "Sign in to Flowcy" && <SignIn />}
+      <button onClick={leave}>
+        <ArrowLeft size={17} />
+        {t("Projects")}
+      </button>
     </main>
   );
 }
-export function Share({
+export function SharingControls({
   room,
-  scene,
-  title,
+  open,
+  close,
+  autoInvite,
 }: {
-  room?: LiveRoom;
-  scene: () => Scene;
-  title: string;
+  room: LiveRoom;
+  open: boolean;
+  close: () => void;
+  autoInvite: boolean;
 }) {
-  const [link, set] = useState(""),
-    [error, fail] = useState(""),
+  const link = room.invitation && location.origin + "/r/" + room.invitation;
+  const [error, fail] = useState(""),
+    [copied, copy] = useState(false),
     [busy, status] = useState(false);
+  const invited = useRef(false);
   async function run(task: () => Promise<void>) {
     status(true);
     fail("");
@@ -161,135 +374,177 @@ export function Share({
       status(false);
     }
   }
+  const invite = () =>
+    run(async () => {
+      const r = await room.call<{ id: string }>("invite");
+      copy(false);
+      room.invitation = r.id;
+    });
+  useEffect(() => {
+    if (autoInvite && !invited.current) {
+      invited.current = true;
+      void invite();
+    }
+  }, [autoInvite]);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [open, close]);
+  const owner = room.state.role === "owner";
+  const pending = owner && room.state.members.find((m) => m.role === "pending");
+  const active = room.state.members.filter((m) => m.role !== "pending");
+  function approve(member: Member, role: string) {
+    if (
+      confirm(
+        t("Verify this key with the participant before approving: ") +
+          member.pub,
+      )
+    )
+      void run(() => room.approve(member, role));
+  }
   return (
-    <div className="stack">
-      <Users size={32} />
-      <h3>{t(room ? "Room members" : "Live collaboration")}</h3>
-      {!room ? (
-        <>
-          <p>
-            {t(
-              "Share a separate, encrypted copy of this drawing. Your original stays in Projects.",
-            )}
-          </p>
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() =>
-              run(async () => {
-                const rid = await startRoom(title, scene());
-                location.href = "/r/room-" + rid;
-              })
-            }
-          >
-            {t("Start Live Collaboration")}
-          </button>
-        </>
-      ) : (
-        <>
-          <small>
-            {t(room.status)} {t("· Revision")} {room.seq} · {t(room.state.role)}
-          </small>
-          {room.state.role === "owner" && (
+    <>
+      {pending && !room.offline && !room.state.paused && (
+        <section className="joinRequest" aria-live="polite">
+          <div className="requestName">
+            <UserPlus />
+            <b>{memberName(pending)}</b>
+            {t("wants to join")}
+          </div>
+          <div className="requestActions">
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => approve(pending, "editor")}
+            >
+              {t("Approve")} {t("editor")}
+            </button>
+            <button disabled={busy} onClick={() => approve(pending, "viewer")}>
+              {t("Approve")} {t("viewer")}
+            </button>
+            <button
+              className="danger"
+              disabled={busy}
+              onClick={() => {
+                if (confirm(t("Decline this request?")))
+                  void run(() => room.decline(pending));
+              }}
+            >
+              {t("Decline")}
+            </button>
+          </div>
+        </section>
+      )}
+      {open && (
+        <aside className="sharing stack" aria-label={t("Room members")}>
+          <header>
+            <Users />
+            <b>{t("Room members")}</b>
+            <button aria-label={t("Close")} onClick={close}>
+              <X />
+            </button>
+          </header>
+          {room.offline ? (
+            <p>
+              <CloudOff size={16} /> {t("Offline · Saved on this device")}
+            </p>
+          ) : (
             <>
-              <button
-                onClick={() =>
-                  run(async () => {
-                    const r = await room.call<{ id: string }>("invite");
-                    set(location.origin + "/r/" + r.id);
-                  })
-                }
-              >
-                <Link2 />
-                {t("Create invitation")}
-              </button>
-              {link && (
-                <>
-                  <input readOnly value={link} />
-                  <small>{t("One device · expires in one hour")}</small>
-                  <button onClick={() => navigator.clipboard.writeText(link)}>
-                    {t("Copy Room Link")}
-                  </button>
+              {owner &&
+                (room.state.paused ? (
                   <button
-                    onClick={() =>
-                      run(async () => {
-                        await room.call("revoke", {
-                          id: link.split("/").pop(),
-                        });
-                        set("");
-                      })
-                    }
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => run(() => room.rotate())}
                   >
-                    {t("Revoke")}
+                    {t("Finish replacing keys")}
                   </button>
-                </>
-              )}
-              {!!room.state.paused && (
-                <button onClick={() => run(() => room.rotate())}>
-                  {t("Finish replacing keys")}
-                </button>
-              )}
-            </>
-          )}
-          {room.state.members.map((m) => (
-            <div key={m.device}>
-              <b>
-                {m.user_id} · {t(m.role)}
-              </b>
-              <small>{m.pub}</small>
-              {room.state.role === "owner" && m.role === "pending" && (
-                <div className="flex">
-                  {["editor", "viewer"].map((role) => (
+                ) : link ? (
+                  <>
+                    <input
+                      readOnly
+                      aria-label={t("Invitation link")}
+                      value={link}
+                      onFocus={(event) => event.target.select()}
+                    />
+                    <small>{t("One device · expires in one hour")}</small>
+                    <div className="requestActions">
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() =>
+                          run(async () => {
+                            await navigator.clipboard.writeText(link);
+                            copy(true);
+                          })
+                        }
+                      >
+                        {copied ? <Check /> : <Copy />}
+                        {t(copied ? "Copied" : "Copy Room Link")}
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          run(async () => {
+                            await room.call("revoke", { id: room.invitation });
+                            room.invitation = undefined;
+                          })
+                        }
+                      >
+                        {t("Revoke")}
+                      </button>
+                    </div>
+                    <button disabled={busy} onClick={invite}>
+                      <Link2 />
+                      {t("Create another invitation")}
+                    </button>
+                  </>
+                ) : (
+                  <button className="primary" disabled={busy} onClick={invite}>
+                    <Link2 />
+                    {t("Create invitation")}
+                  </button>
+                ))}
+              {active.map((m) => (
+                <div key={m.device} className="member">
+                  <div>
+                    <b>{memberName(m)}</b>
+                    <small>{t(m.role)}</small>
+                  </div>
+                  {owner && m.role !== "owner" && (
                     <button
-                      key={role}
+                      className="danger"
+                      disabled={busy}
                       onClick={() => {
                         if (
-                          confirm(
-                            t(
-                              "Verify this key with the participant before approving: ",
-                            ) + m.pub,
-                          )
+                          confirm(t("Remove device and replace the room key?"))
                         )
-                          run(() => room.approve(m, role));
+                          void run(() => room.rotate(m.device));
                       }}
                     >
-                      {t("Approve")} {t(role)}
+                      {t("Remove")}
                     </button>
-                  ))}
+                  )}
                 </div>
-              )}
-              {room.state.role === "owner" && m.role !== "owner" && (
-                <button
-                  className="danger"
-                  onClick={() => {
-                    if (confirm(t("Remove device and replace the room key?")))
-                      run(() => room.rotate(m.device));
-                  }}
-                >
-                  {t("Remove")}
-                </button>
-              )}
-            </div>
-          ))}
-          <button
-            onClick={() =>
-              run(async () => {
-                await create(title + t(" copy"), scene());
-                location.href = "/";
-              })
-            }
-          >
-            {t("Save Room as New Drawing")}
-          </button>
-        </>
+              ))}
+            </>
+          )}
+        </aside>
       )}
-      {busy && <div role="status">{t("Connecting…")}</div>}
+      {busy && (
+        <div role="status" className="liveNotice">
+          {t("Connecting…")}
+        </div>
+      )}
       {error && (
-        <>
-          <p>{t(error)}</p>
-          <SignIn />
-        </>
+        <div role="alert" className="liveNotice">
+          {t(error)} <button onClick={() => fail("")}>{t("Close")}</button>
+        </div>
       )}
-    </div>
+    </>
   );
 }

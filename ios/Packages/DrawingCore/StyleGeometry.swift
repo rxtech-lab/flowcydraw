@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 extension DrawingStyle {
@@ -37,6 +38,37 @@ extension DrawingStyle {
 }
 
 extension Element {
+  public var cornerRadius: CGFloat {
+    min(17, min(localBounds.width, localBounds.height) * 0.2)
+  }
+
+  public var shapeVertices: [CGPoint]? {
+    let b = localBounds
+    if kind == "ellipse" { return nil }
+    if kind == "diamond" {
+      return [
+        .init(x: b.midX, y: 0), .init(x: b.width, y: b.midY),
+        .init(x: b.midX, y: b.height), .init(x: 0, y: b.midY),
+      ]
+    }
+    if let styleOutline { return styleOutline }
+    if raw["roundness"]?.fields.isEmpty == false { return nil }
+    return [.zero, .init(x: b.width, y: 0), .init(x: b.width, y: b.height), .init(x: 0, y: b.height)]
+  }
+
+  public var shapeOutline: CGPath {
+    let path = CGMutablePath()
+    if let vertices = shapeVertices {
+      path.addLines(between: vertices)
+      path.closeSubpath()
+    } else if kind == "ellipse" {
+      path.addEllipse(in: localBounds)
+    } else {
+      path.addRoundedRect(in: localBounds, cornerWidth: cornerRadius, cornerHeight: cornerRadius)
+    }
+    return path
+  }
+
   public var styleOutline: [CGPoint]? {
     guard kind == "rectangle", let values = raw["customData"]?.fields["flowcyOutline"]?.items,
       values.count <= 48
@@ -49,7 +81,7 @@ extension Element {
     }
   }
 
-  mutating func setStyleValue(_ key: String, _ value: Value?) {
+  public mutating func setStyleValue(_ key: String, _ value: Value?) {
     var data = raw["customData"]?.fields ?? [:]
     guard data[key] != value else { return }
     data[key] = value

@@ -51,6 +51,15 @@
       fast = nil
     }
 
+    /// Applies the last pick before discovery. `updateGroups` drops whatever is no longer offered.
+    func restore(client: AgentClientID?, model: String?, effort: String?, fast: Bool?) {
+      guard let client else { return }
+      clientID = client
+      self.model = model
+      self.effort = effort
+      self.fast = fast
+    }
+
     func updateGroups(_ available: [Group]) {
       groups = available
       guard let group = current else { return }
@@ -70,6 +79,37 @@
       }
       return list
     }
+    struct Configuration: Equatable {
+      let revision: Int
+      let loaded: Bool
+      let clients: [AgentClientReadiness]
+    }
+    var configuration: Configuration {
+      Configuration(
+        revision: manager.revision, loaded: manager.hasLoaded,
+        clients: clients.map { manager.readiness(for: $0.id) })
+    }
+    private var loadedConfiguration: Configuration?
+    private var probe = UUID()
+
+    // Use the same account and restrictions for model discovery and drawing.
+    private func client(for id: AgentClientID) throws -> (any AgentClient)? {
+      let status = manager.readiness(for: id)
+      guard status.state == .ready, manager.lastStorageError == nil else { return nil }
+      switch id {
+      case .codex:
+        return CodexClient(
+          binaryPath: status.executablePath, accountDirectory: manager.activeAccountDirectory(for: .codex),
+          sandbox: .readOnly,
+          mcpVerification: .init(requiredBridgeName: LocalToolServer.serverName))
+      case .claudeCode:
+        return ClaudeCodeClient(
+          binaryPath: status.executablePath, accountDirectory: manager.activeAccountDirectory(for: .claude),
+          preapprovedTools: [])
+      default:
+        return try manager.client(for: id)
+      }
+    }
     var name: String {
       current?.name ?? clients.first { $0.id == clientID }?.name ?? String(localized: "Local")
     }
@@ -80,9 +120,10 @@
       if (loading && current == nil) || !manager.hasLoaded {
         return String(localized: "Checking local agents…")
       }
+      if let error = manager.lastStorageError { return error }
       if current == nil, let failure { return failure }
       switch manager.readiness(for: clientID).state {
-      case .ready: return nil
+      case .ready: return current == nil ? String(localized: "Check your agent configuration.") : nil
       case .notInstalled: return String(localized: "Install \(name) in Agent Clients.")
       case .authRequired, .authExpired:
         return String(localized: "Sign in to \(name) in Agent Clients.")
@@ -97,10 +138,15 @@
       guard Self.supported else { return }
       await Self.discover()
       guard !Task.isCancelled else { return }
+      let snapshot = configuration
+      guard loadedConfiguration != snapshot else { return }
+      let token = UUID()
+      probe = token
       loading = true
       failure = nil
       groups = []
-      defer { if !Task.isCancelled { loading = false } }
+      loadedConfiguration = nil
+      defer { if token == probe { loading = false } }
       do {
         try FileManager.default.createDirectory(
           at: Self.directory, withIntermediateDirectories: true)
@@ -111,7 +157,7 @@
           var order = [AgentClientID]()
           for (id, name) in available where !order.contains(id) {
             do {
-              guard let client = try manager.client(for: id) else { continue }
+              guard let client = try client(for: id) else { continue }
               order.append(id)
               tasks.addTask {
                 let models = await client.availableModels(workingDirectory: directory)
@@ -121,48 +167,161 @@
               }
             } catch { failure = error.localizedDescription }
           }
-          if !order.contains(clientID), let first = order.first {
-            clientID = first
-            model = nil
-            effort = nil
-            fast = nil
-          }
+          // Removing a client must never route the next prompt to another provider.
           var results = [AgentClientID: Group]()
           for await group in tasks {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, token == probe, snapshot == configuration else { return }
             results[group.id] = group
             updateGroups(order.compactMap { results[$0] })
+          }
+          if !Task.isCancelled, token == probe, failure == nil, snapshot == configuration {
+            loadedConfiguration = snapshot
           }
         }
       } catch { failure = error.localizedDescription }
     }
 
-    func draw(_ text: String) async throws -> DrawingAction {
-      guard ready, let client = try manager.client(for: clientID) else {
+    func respond(_ prompt: String, context: String = "") async throws -> DrawingReply {
+      guard ready, let client = try client(for: clientID) else {
         throw DrawingError.permission
       }
-      let request = AgentSendRequest(
-        threadID: AgentThreadID(), prompt: Diagram.prompt(text), workingDirectory: Self.directory,
-        model: model, effort: effort, fastMode: fast, permissions: DenyAllPermissions(),
-        allowedTools: [])
-      return try await Self.run(client, request)
+      let draft = Draft()
+      let request = try await request(
+        prompt, draft: draft, supportsTools: client.capabilities.contains(.mcpServers),
+        conversation: context)
+      return try await Self.run(client, request, draft: draft)
     }
 
-    nonisolated static func run(_ client: any AgentClient, _ request: AgentSendRequest) async throws
-      -> DrawingAction
-    {
+    func respond(
+      _ prompt: String, context: String = "", runner: DrawingToolRunner
+    ) async throws -> DrawingTurn {
+      guard ready, let client = try client(for: clientID) else {
+        throw DrawingError.permission
+      }
+      let request = try await request(
+        prompt, runner: runner, supportsTools: client.capabilities.contains(.mcpServers),
+        conversation: context)
+      return try await Self.run(client, request, runner: runner)
+    }
+
+    // Approval hooks also see tools from the CLI itself. Only the bridge for this
+    // turn can stage an edit. Never allow a bare name or an unrelated MCP server.
+    private struct DrawingPermissions: PermissionResolving {
+      let thread: AgentThreadID
+      let names: [String]
+
+      func resolve(_ request: PermissionRequest) async -> PermissionDecision {
+        guard request.threadID == thread,
+          MCPToolName.server(of: request.toolName) == LocalToolServer.serverName,
+          names.contains(MCPToolName.bare(request.toolName))
+        else { return await DenyAllPermissions().resolve(request) }
+        return .allow
+      }
+    }
+
+    func request(
+      _ prompt: String, draft: Draft, supportsTools: Bool, conversation: String = ""
+    ) async throws -> AgentSendRequest {
+      try await buildRequest(prompt, supportsTools: supportsTools, conversation: conversation) {
+        name, args in
+        try await draft.stageTool(name, arguments: JSONEncoder().encode(args))
+        if name == "create_style" { return .text("Style prepared. Call save_style_preset now.") }
+        return .text("Change prepared. Reply to the user without calling more tools.")
+      }
+    }
+
+    func request(
+      _ prompt: String, runner: DrawingToolRunner, supportsTools: Bool, conversation: String = ""
+    ) async throws -> AgentSendRequest {
+      try await buildRequest(prompt, supportsTools: supportsTools, conversation: conversation) {
+        name, args in
+        let data = try JSONEncoder().encode(args)
+        let outcome = try await runner.execute(name: name, arguments: data, input: args.objectValue ?? [:])
+        switch outcome {
+        case .text(let summary):
+          if name == "create_style" { return .text(summary) }
+          return .text("Done: \(summary). Reply briefly to the user without calling more tools.")
+        case .error(let message):
+          return .error(
+            message
+              + " Do not claim the change succeeded. Ask the user a clarifying question or explain what they need to do."
+          )
+        }
+      }
+    }
+
+    private func buildRequest(
+      _ prompt: String, supportsTools: Bool, conversation: String,
+      invoke: @escaping @Sendable (String, JSONValue) async throws -> AgentToolResult
+    ) async throws -> AgentSendRequest {
+      let thread = AgentThreadID()
+      let context = AgentToolContext(threadID: thread, workingDirectory: Self.directory)
+      let model = self.model, effort = self.effort, fast = self.fast
+      let tools: [AnyAgentTool] = try (supportsTools ? DrawingAction.tools : []).map { tool in
+        guard let function = tool.fields["function"]?.fields,
+          let name = function["name"]?.text, let description = function["description"]?.text,
+          let parameters = function["parameters"]
+        else { throw DrawingError.invalid }
+        let schema = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(parameters))
+        return AnyAgentTool(name: name, description: description, inputSchema: schema) { args, _ in
+          try await invoke(name, args)
+        }
+      }
+      let names = tools.map(\.name)
+      let server = try await LocalToolServer.shared.publish(tools: tools, for: thread, context: context)
+      let permissions: any PermissionResolving = tools.isEmpty
+        ? DenyAllPermissions() : DrawingPermissions(thread: thread, names: names)
+      return AgentSendRequest(
+        threadID: thread, prompt: prompt, workingDirectory: context.workingDirectory,
+        model: model, effort: effort, fastMode: fast,
+        contextText: DrawingAction.instructions + """
+
+          Use only the provided drawing tools. Do not read files, run commands or use external tools.
+          If drawing tools are unavailable, explain that limitation instead of claiming to edit.
+          """ + (conversation.isEmpty ? "" : "\n\n" + conversation),
+        toolServer: server, permissions: permissions, localTools: tools, toolContext: context,
+        allowedTools: names, disallowedTools: .claudeDefaultTools())
+    }
+
+    nonisolated static func run(
+      _ client: any AgentClient, _ request: AgentSendRequest, draft: Draft
+    ) async throws -> DrawingReply {
+      let answer = try await collectAnswer(client, request)
+      return try await draft.reply(answer)
+    }
+
+    nonisolated static func run(
+      _ client: any AgentClient, _ request: AgentSendRequest, runner: DrawingToolRunner
+    ) async throws -> DrawingTurn {
+      let answer = try await collectAnswer(client, request).trimmingCharacters(in: .whitespacesAndNewlines)
+      let steps = await runner.steps
+      let summary = await runner.lastSuccessSummary ?? ""
+      let text = answer.isEmpty ? summary : answer
+      guard !text.isEmpty || !steps.isEmpty else { throw DrawingError.invalid }
+      return DrawingTurn(text: text, steps: steps)
+    }
+
+    private nonisolated static func collectAnswer(
+      _ client: any AgentClient, _ request: AgentSendRequest
+    ) async throws -> String {
+      let answer: String
       do {
-        let result = try await withTaskCancellationHandler {
+        answer = try await withTaskCancellationHandler {
           try Task.checkCancellation()
-          var answer = ""
+          var text = ""
+          var separate = false
           for await event in client.send(request) {
             try Task.checkCancellation()
             switch event {
-            case .textDelta(let delta): answer += delta
+            case .textDelta(let delta):
+              if separate { text += "\n\n" }
+              separate = false
+              text += delta
+            case .blockEnded(.text), .toolCallStarted: separate = !text.isEmpty
             case .failed(let error): throw error
             case .turnEnded(let result) where !result.isBackgroundFollowUp:
               guard !result.isError else { throw DrawingError.invalid }
-              return try Diagram.action(answer)
+              return text
             default: break
             }
           }
@@ -171,12 +330,15 @@
         } onCancel: {
           Task { await client.cancel(turn: request.turnID) }
         }
-        await client.endSession(thread: request.threadID)
-        return result
       } catch {
+        await LocalToolServer.shared.withdraw(threadID: request.threadID)
         await client.endSession(thread: request.threadID)
         throw error
       }
+      await LocalToolServer.shared.withdraw(threadID: request.threadID)
+      await client.endSession(thread: request.threadID)
+      try Task.checkCancellation()
+      return answer
     }
   }
 
@@ -203,206 +365,6 @@
         }
         .frame(minWidth: 420, maxWidth: .infinity, minHeight: 320, maxHeight: .infinity)
       }
-    }
-  }
-
-  struct LocalOptions: View {
-    let local: LocalAgents
-    let manage: () -> Void
-    private static var reviewModels: Bool {
-      #if DEBUG
-        let args = ProcessInfo.processInfo.arguments
-        return args.contains("-Review") && args.contains("-AgentModels")
-      #else
-        false
-      #endif
-    }
-    @State private var choosing = Self.reviewModels
-
-    var body: some View {
-      if local.groups.isEmpty {
-        if local.loading || !local.manager.hasLoaded {
-          ProgressView().controlSize(.small)
-        } else {
-          Text(local.notice ?? String(localized: "Check your agent configuration."))
-            .font(.callout).foregroundStyle(.secondary)
-          Button("Manage local agents", action: manage)
-        }
-      } else if choosing {
-        modelList
-      } else {
-        settings
-      }
-    }
-
-    @ViewBuilder private var settings: some View {
-      HStack(spacing: 4) {
-        Group {
-          if let value = local.fastDefault {
-            Button {
-              local.fast = !(local.fast ?? value)
-            } label: {
-              Image(systemName: (local.fast ?? value) ? "bolt.fill" : "bolt")
-                .foregroundStyle((local.fast ?? value) ? Color.accentColor : .secondary)
-            }.help("Fast mode").accessibilityLabel("Fast mode")
-          } else { Color.clear.frame(height: 1) }
-        }.frame(width: 24)
-
-        VStack(spacing: 2) {
-          if !local.levels.isEmpty {
-            let effort = local.levels.first { $0.id == local.effort }?.displayName
-              ?? String(localized: "Default")
-            Text("Settings (\(effort))").font(.headline).foregroundStyle(.tint)
-          }
-          Button {
-            choosing = true
-          } label: {
-            HStack(spacing: 5) {
-              Text(local.ready ? local.modelName : String(localized: "Select model"))
-                .lineLimit(1).truncationMode(.middle)
-              Image(systemName: "chevron.right").font(.caption.bold())
-            }.font(.body.weight(.medium))
-          }
-          .accessibilityLabel("Model").accessibilityValue(local.modelName)
-          .accessibilityIdentifier("drawing-local-model")
-          .help(local.name)
-        }.frame(maxWidth: .infinity)
-
-        Group {
-          if !local.levels.isEmpty || local.fastDefault != nil {
-            Button("Reset", systemImage: "arrow.counterclockwise") {
-              local.fast = nil
-              local.effort = nil
-            }.labelStyle(.iconOnly).help("Restore defaults")
-              .disabled(local.fast == nil && local.effort == nil)
-          } else { Color.clear.frame(height: 1) }
-        }.frame(width: 24)
-      }.buttonStyle(.plain)
-      if !local.levels.isEmpty { EffortSlider(local: local) }
-    }
-
-    private var modelList: some View {
-      VStack(alignment: .leading, spacing: 10) {
-        Button {
-          choosing = false
-        } label: {
-          HStack(spacing: 7) {
-            Image(systemName: "chevron.left").font(.callout)
-            Text("Select model").font(.headline)
-          }.padding(.leading, 10)
-        }.accessibilityHint("Back to settings")
-
-        ScrollViewReader { proxy in
-          ScrollView {
-            VStack(alignment: .leading, spacing: 1) {
-              ForEach(local.groups) { group in
-                if group.id != local.groups.first?.id {
-                  Divider().padding(.horizontal, 10).padding(.vertical, 7)
-                }
-                Text(group.name).font(.subheadline.bold()).foregroundStyle(.secondary)
-                  .padding(.horizontal, 10).padding(.vertical, 4)
-                if group.models.isEmpty {
-                  row(group, id: nil, title: String(localized: "Agent default"))
-                } else {
-                  ForEach(group.models) { model in
-                    row(group, id: model.id, title: model.displayName)
-                  }
-                }
-              }
-              if local.loading { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
-            }
-          }
-          .defaultScrollAnchor(Self.reviewModels ? .bottom : .top)
-          .onAppear {
-            if !Self.reviewModels { proxy.scrollTo(ModelKey(agent: local.clientID, model: local.model)) }
-          }
-        }
-        .frame(height: min(296, local.groups.reduce(CGFloat.zero) { height, group in
-          height + 41 + 29 * CGFloat(max(1, group.models.count))
-        }))
-        .scrollBounceBehavior(.basedOnSize)
-      }
-      .buttonStyle(.plain).padding(.horizontal, -6)
-    }
-
-    private struct ModelKey: Hashable {
-      let agent: AgentClientID
-      let model: String?
-    }
-
-    private func row(_ group: LocalAgents.Group, id: String?, title: String) -> some View {
-      ModelRow(title: title, selected: local.clientID == group.id && local.model == id) {
-        local.select(group, model: id)
-        choosing = false
-      }.id(ModelKey(agent: group.id, model: id))
-    }
-  }
-
-  private struct ModelRow: View {
-    let title: String
-    let selected: Bool
-    let choose: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-      Button(action: choose) {
-        HStack {
-          Text(title).lineLimit(1).truncationMode(.middle)
-          Spacer(minLength: 4)
-          if selected {
-            Image(systemName: "checkmark").font(.callout.bold()).foregroundStyle(.tint)
-          }
-        }
-        .padding(.horizontal, 10).frame(height: 28)
-        .background(.primary.opacity(hovering ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 8))
-        .contentShape(Rectangle())
-      }
-      .onHover { hovering = $0 }
-      .accessibilityAddTraits(selected ? .isSelected : [])
-      .help(title)
-    }
-  }
-
-  private struct EffortSlider: View {
-    let local: LocalAgents
-    private var index: Int {
-      local.levels.firstIndex { $0.id == local.effort }.map { $0 + 1 } ?? 0
-    }
-    private func select(_ value: Int) {
-      let choice = min(max(0, value), local.levels.count)
-      local.effort = choice == 0 ? nil : local.levels[choice - 1].id
-    }
-
-    var body: some View {
-      GeometryReader { proxy in
-        let step = (proxy.size.width - 26) / CGFloat(max(1, local.levels.count))
-        let x = CGFloat(index) * step
-        ZStack(alignment: .leading) {
-          Capsule().fill(.tint.opacity(0.18))
-          Capsule().fill(.tint).frame(width: x + 26)
-          ForEach(0...local.levels.count, id: \.self) { tick in
-            Circle().fill(tick <= index ? Color.white.opacity(0.65) : .primary.opacity(0.35)).frame(width: 4, height: 4)
-              .offset(x: 11 + CGFloat(tick) * step)
-          }
-          Circle().fill(.white).frame(width: 22, height: 22)
-            .shadow(color: .black.opacity(0.16), radius: 2, y: 1).offset(x: x + 2)
-        }
-        .contentShape(Rectangle())
-        .gesture(
-          DragGesture(minimumDistance: 0).onChanged { drag in
-            if step > 0 { select(Int(((drag.location.x - 13) / step).rounded())) }
-          })
-      }
-      .frame(height: 26)
-      .focusable()
-      .onMoveCommand { direction in
-        if direction == .left { select(index - 1) }
-        if direction == .right { select(index + 1) }
-      }
-      .accessibilityElement()
-      .accessibilityLabel("Reasoning effort")
-      .accessibilityValue(local.effort ?? String(localized: "Default"))
-      .accessibilityAdjustableAction { select(index + ($0 == .increment ? 1 : -1)) }
     }
   }
 #endif

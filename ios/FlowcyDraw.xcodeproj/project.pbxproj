@@ -864,6 +864,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
 				CODE_SIGN_ENTITLEMENTS = FlowcyDrawAppClip/Clip.entitlements;
+				DEPLOYMENT_POSTPROCESSING = YES;
 				INFOPLIST_FILE = FlowcyDrawAppClip/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -872,6 +873,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.flowcy.draw.Clip;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				STRIP_INSTALLED_PRODUCT = YES;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
@@ -1039,6 +1041,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
 				INFOPLIST_FILE = "FlowcyDraw/FlowcyDrawMac-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1055,8 +1058,9 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = FlowcyDraw;
 				CODE_SIGN_ENTITLEMENTS = "$(FLOWCY_MAC_ENTITLEMENTS)";
-				FLOWCY_MAC_ENTITLEMENTS = FlowcyDraw/FlowcyDrawMac.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				FLOWCY_MAC_ENTITLEMENTS = FlowcyDraw/FlowcyDrawMac.entitlements;
 				INFOPLIST_FILE = "FlowcyDraw/FlowcyDrawMac-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

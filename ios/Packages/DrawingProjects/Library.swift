@@ -17,6 +17,8 @@ public struct Project: Identifiable, Codable, Sendable, Hashable {
   public var modified = Date(), opened: Date?, edited: Date?, trashed: Date?
   public var cloudWritten: Date?
   public var bookmark: Data?, folder: Data?, cloudAccount: String?
+  // Local index only. Copies, exported drawings and CloudKit identities stay independent.
+  public var roomID: String?, roomDevice: String?
 }
 public struct CollectionLabel: Identifiable, Codable, Sendable, Hashable {
   public var id = UUID().uuidString, name: String
@@ -57,7 +59,7 @@ final class Index {
   private var db: OpaquePointer?
   init(at file: URL) throws {
     guard sqlite3_open(file.path, &db) == SQLITE_OK else { throw DrawingError.permission }
-    for table in ["projects", "labels", "memberships", "visits", "activity", "outbox", "changes"] {
+    for table in ["projects", "labels", "memberships", "visits", "activity", "outbox", "changes", "chats"] {
       try exec("CREATE TABLE IF NOT EXISTS \(table)(id TEXT PRIMARY KEY,payload BLOB NOT NULL)")
     }
   }
@@ -198,9 +200,16 @@ public actor Library {
     let hash = digest(data)
     let scene = try Scene(data: data)
     let ids = scene.elements.map(\.id)
-    if !accept && !p.revision.isEmpty && p.revision != hash && Set(p.sample).isDisjoint(with: ids) {
-      p.status = "Confirm replacement"
-      return p
+    if !p.revision.isEmpty && p.revision != hash,
+      p.roomID != nil || Set(p.sample).isDisjoint(with: ids)
+    {
+      // A replacement can share element IDs with the original. Never upload it to the old room.
+      guard accept else {
+        p.status = "Confirm replacement"
+        return p
+      }
+      p.roomID = nil
+      p.roomDevice = nil
     }
     if let resource = attrs.fileResourceIdentifier { fileIDs[String(describing: resource)] = p.id }
     p.sample = Array(ids.prefix(64))
@@ -281,13 +290,33 @@ public actor Library {
     }
   }
   public func locate(_ id: String, _ url: URL) throws {
-    hold(url)
     var p = try lookup(id)
-    guard p.source == .external else { throw DrawingError.permission }
-    p.url = url
-    p.folder = nil
-    p.bookmark = bookmark(url)
+    if p.source == .external {
+      hold(url)
+      p.url = url
+      p.folder = nil
+      p.bookmark = bookmark(url)
+    } else if p.status != "Confirm replacement" || p.url != url {
+      throw DrawingError.permission
+    }
     try db.put("projects", inspect(p, accept: true))
+  }
+  public func linkRoom(
+    _ id: String, room: String, device: String, expected: String? = nil
+  ) throws -> Project {
+    guard !room.isEmpty, !device.isEmpty else { throw DrawingError.invalid }
+    return try db.transaction {
+      var p = try lookup(id)
+      guard p.trashed == nil, expected == nil || expected == p.revision,
+        p.roomID == nil || (p.roomID == room && p.roomDevice == device),
+        try digest(Files.read(p.url)) == p.revision
+      else { throw DrawingError.changed }
+      guard p.status != "Protected" else { throw DrawingError.protectedFile }
+      p.roomID = room
+      p.roomDevice = device
+      try db.put("projects", p)
+      return p
+    }
   }
   public func open(_ id: String) throws -> (Project, Scene) {
     var p = try inspect(lookup(id))
@@ -329,14 +358,21 @@ public actor Library {
     else { throw CocoaError(.fileWriteInvalidFileName) }
     return n + ".excalidraw"
   }
-  public func save(_ id: String, scene: Scene, expected: String) throws -> Project {
+  public func save(_ id: String, scene: Scene, expected: String, remote: Bool = false) throws -> Project {
     var p = try lookup(id)
-    guard p.trashed == nil, p.revision == expected else { throw DrawingError.changed }
+    guard p.trashed == nil, p.revision == expected, !remote || p.roomID != nil else {
+      throw DrawingError.changed
+    }
     let data = try Files.save(scene, to: p.url, expected: expected)
     p.revision = digest(data)
-    p = try inspect(p, accept: true)
-    p.edited = Date()
-    try record(p, "Edited")
+    p = try inspect(p)
+    guard p.status != "Confirm replacement" else { throw DrawingError.changed }
+    if remote {
+      try db.put("projects", p)
+    } else {
+      p.edited = Date()
+      try record(p, "Edited")
+    }
     return p
   }
   public func rename(_ id: String, to name: String) throws {
@@ -347,7 +383,24 @@ public actor Library {
     p.url = url
     try record(inspect(p), "Renamed")
   }
-  public func forget(_ id: String) throws { try db.remove("projects", id) }
+  public func forget(_ id: String) throws {
+    try db.transaction {
+      try db.remove("projects", id)
+      try db.remove("chats", id)
+    }
+  }
+  /// The agent chat saved for a project on this device.
+  public func chat(_ id: String) throws -> Data? {
+    try db.query("SELECT payload FROM chats WHERE id=?", id).first
+  }
+  /// Replaces a project's saved agent chat, or removes it when `data` is nil.
+  public func saveChat(_ id: String, _ data: Data?) throws {
+    if let data {
+      _ = try db.query("INSERT OR REPLACE INTO chats VALUES (?,?)", id, data)
+    } else {
+      try db.remove("chats", id)
+    }
+  }
   public func trash(_ id: String, restore: Bool = false) throws {
     var p = try lookup(id)
     guard p.source != .external else { throw DrawingError.permission }

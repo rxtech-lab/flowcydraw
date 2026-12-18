@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -13,15 +14,25 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
 
+const (
+	rxAuthIssuer   = "https://auth.rxlab.app"
+	publicClientID = "client_1253bc874fa448c29090dfee3c5b6a9e"
+	flowcyAPI      = "https://www.flowcy.dev/api/v1/"
+)
+
 type Session struct {
 	User, Access, Verifier, Next, Native string
+	Name                                 string `json:",omitempty"`
+	Picture                              string `json:",omitempty"`
 	Exp                                  int64
 }
 
@@ -62,9 +73,87 @@ func (s *Server) decode(r *http.Request, name string) (Session, error) {
 	}
 	return out, nil
 }
-func (s *Server) identity(r *http.Request) (string, string, error) {
-	session, e := s.decode(r, "flowcydraw")
-	return session.User, session.Access, e
+func newAccessVerifier(jwksURL string) *oidc.IDTokenVerifier {
+	// Share the key cache across room polls and live event checks.
+	ctx := oidc.ClientContext(context.Background(), &http.Client{Timeout: 10 * time.Second})
+	keys := oidc.NewRemoteKeySet(ctx, jwksURL)
+	return oidc.NewVerifier(rxAuthIssuer, keys, &oidc.Config{
+		SupportedSigningAlgs: []string{oidc.RS256},
+		// RxAuth access tokens bind the client via client_id instead of aud.
+		// Check that claim after verifying the signature, issuer and expiry.
+		SkipClientIDCheck: true,
+	})
+}
+
+type roomProfile struct {
+	Name     string
+	Username string `json:"preferred_username"`
+}
+
+func (p roomProfile) displayName(user string) string {
+	for _, value := range []string{p.Name, p.Username} {
+		name := strings.Join(strings.Fields(value), " ")
+		if name != "" && name != user && len(name) <= 256 {
+			return name
+		}
+	}
+	return ""
+}
+
+// Older cookies and native access tokens may lack profile claims.
+// Only consult RxAuth at registration, outside the database transaction.
+func (session Session) roomName(ctx context.Context) string {
+	if session.Name != "" || session.Access == "" {
+		return session.Name
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", rxAuthIssuer+"/api/oauth/userinfo", nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("Authorization", "Bearer "+session.Access)
+	res, err := agentClient.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer res.Body.Close()
+	var profile struct {
+		roomProfile
+		Sub, ID string
+	}
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&profile) != nil {
+		return ""
+	}
+	if profile.Sub == "" {
+		profile.Sub = profile.ID
+	}
+	if profile.Sub != session.User {
+		return ""
+	}
+	return profile.displayName(session.User)
+}
+
+func (s *Server) identity(r *http.Request) (Session, error) {
+	// Legacy sealed sessions are unpadded base64url and cannot contain dots.
+	if raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && strings.Contains(raw, ".") {
+		token, err := s.accessVerifier.Verify(r.Context(), raw)
+		if err != nil || token.Subject == "" || token.Subject == s.clientID {
+			return Session{}, denied
+		}
+		var claims struct {
+			roomProfile
+			ClientID string `json:"client_id"`
+			Scope    string `json:"scope"`
+		}
+		if token.Claims(&claims) != nil || claims.ClientID != s.clientID ||
+			!slices.Contains(strings.Fields(claims.Scope), "openid") ||
+			(len(token.Audience) > 0 && !slices.Contains(token.Audience, s.clientID)) {
+			return Session{}, denied
+		}
+		return Session{User: token.Subject, Access: raw, Name: claims.displayName(token.Subject)}, nil
+	}
+	return s.decode(r, "flowcydraw")
 }
 func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 	secure := strings.HasPrefix(s.Root, "https://")
@@ -79,10 +168,10 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 	v, e := s.vault()
 	issuer := os.Getenv("FLOWCY_ISSUER")
 	if issuer == "" {
-		issuer = "https://auth.rxlab.app"
+		issuer = rxAuthIssuer
 	}
-	if e != nil || os.Getenv("FLOWCY_CLIENT_ID") == "" || os.Getenv("FLOWCY_CLIENT_ID") == "replace_me" {
-		http.Error(w, "Configure Flowcy OAuth and session secret", 503)
+	if e != nil {
+		http.Error(w, "Configure the session secret", 503)
 		return
 	}
 	seal := func(name string, x Session, age int) {
@@ -97,7 +186,9 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 		http.Error(w, "Account provider unavailable", 503)
 		return
 	}
-	conf := oauth2.Config{ClientID: os.Getenv("FLOWCY_CLIENT_ID"), ClientSecret: os.Getenv("FLOWCY_CLIENT_SECRET"), Endpoint: provider.Endpoint(), RedirectURL: s.Root + "/api/callback", Scopes: []string{"openid", "read:profile", "read:email"}}
+	conf := oauth2.Config{ClientID: s.clientID, Endpoint: provider.Endpoint(), RedirectURL: s.Root + "/api/callback", Scopes: []string{"openid", "read:profile", "read:email"}}
+	// This is a public PKCE client. Send client_id in the form without Basic auth.
+	conf.Endpoint.AuthStyle = oauth2.AuthStyleInParams
 	if route == "login" {
 		next := r.URL.Query().Get("next")
 		if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, "\\") {
@@ -134,6 +225,12 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 		http.Error(w, "Expired", 401)
 		return
 	}
+	var profile struct {
+		roomProfile
+		Picture string
+	}
+	_ = claims.Claims(&profile)
+	session := Session{User: claims.Subject, Access: token.AccessToken, Name: profile.displayName(claims.Subject)}
 	if temp.Native != "" {
 		h, e := base64.RawURLEncoding.DecodeString(temp.Native)
 		if e != nil || len(h) != 32 {
@@ -141,8 +238,9 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 			return
 		}
 		code := Token()
-		session, _ := json.Marshal(Session{User: claims.Subject, Access: token.AccessToken, Exp: time.Now().Unix() + int64(age)})
-		body := base64.RawURLEncoding.EncodeToString(v.Seal(nil, nil, session, []byte("flowcydraw")))
+		session.Exp = time.Now().Unix() + int64(age)
+		encoded, _ := json.Marshal(session)
+		body := base64.RawURLEncoding.EncodeToString(v.Seal(nil, nil, encoded, []byte("flowcydraw")))
 		_, e = s.DB.Exec("INSERT INTO exchanges VALUES (?,?,?,?)", code, temp.Native, body, time.Now().Unix()+60)
 		if e != nil {
 			http.Error(w, "Unavailable", 503)
@@ -151,37 +249,87 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request, route string) {
 		http.Redirect(w, r, "flowcydraw://signed-in?code="+code, 302)
 		return
 	}
-	seal("flowcydraw", Session{User: claims.Subject, Access: token.AccessToken}, age)
+	if len(profile.Picture) <= 1024 {
+		if u, err := url.Parse(profile.Picture); err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil {
+			session.Picture = u.String()
+		}
+	}
+	seal("flowcydraw", session, age)
 	http.Redirect(w, r, s.Root+temp.Next, 302)
 }
+
+// A signed-in user's bearer token must only reach Flowcy, even in local builds.
+var agentClient = http.Client{
+	Timeout:       70 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
 func (s *Server) agent(w http.ResponseWriter, r *http.Request, route, token string) {
-	dest := map[string]string{"agent/models": "agent/models", "agent/usage": "agent/usage", "agent/chat": "chat/completions"}[route]
-	base := strings.TrimRight(os.Getenv("FLOWCY_BASE_URL"), "/")
-	if token == "" || dest == "" || !strings.HasPrefix(base, "https://") || base == "https://your-flowcy-domain" {
-		http.Error(w, "Flowcy unavailable", 503)
+	if token == "" {
+		http.Error(w, "Sign in required", 401)
 		return
 	}
-	if (route == "agent/chat" && (r.Method != "POST" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json"))) || (route != "agent/chat" && r.Method != "GET") {
+	dest := map[string]string{
+		"agent/models": "agent/models?label=chat",
+		"agent/usage":  "agent/usage",
+		"agent/chat":   "chat/completions",
+	}[route]
+	if dest == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if (route == "agent/chat" && r.Method != "POST") || (route != "agent/chat" && r.Method != "GET") {
 		http.Error(w, "Invalid request", 405)
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), r.Method, base+"/api/v1/"+dest, http.MaxBytesReader(w, r.Body, 1<<20))
+	var body io.Reader
+	if r.Method == "POST" {
+		if media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || media != "application/json" {
+			http.Error(w, "JSON required", 415)
+			return
+		}
+		const limit = 1 << 20
+		data, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+		if len(data) > limit {
+			http.Error(w, "Request too large", 413)
+			return
+		}
+		// Check the response mode without rewriting tool definitions or messages.
+		var chat *struct{ Stream bool }
+		if err != nil || json.Unmarshal(data, &chat) != nil || chat == nil || chat.Stream {
+			http.Error(w, "Expected a non-streaming chat request", 400)
+			return
+		}
+		body = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, flowcyAPI+dest, body)
 	if err != nil {
 		http.Error(w, "Flowcy unavailable", 503)
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "application/json")
-	client := http.Client{Timeout: 70 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := client.Do(req)
+	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := agentClient.Do(req)
 	if err != nil {
 		http.Error(w, "Flowcy unavailable", 503)
 		return
 	}
 	defer res.Body.Close()
+	const limit = 4 << 20
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil || len(data) > limit || (res.StatusCode >= 300 && res.StatusCode < 400) {
+		http.Error(w, "Invalid Flowcy response", 502)
+		return
+	}
+	if retry := res.Header.Get("Retry-After"); retry != "" {
+		w.Header().Set("Retry-After", retry)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(res.StatusCode)
-	io.Copy(w, io.LimitReader(res.Body, 4<<20))
+	w.Write(data)
 }
 func (s *Server) asset(ctx context.Context, p Payload, role string) (any, error) {
 	endpoint := os.Getenv("S3_ENDPOINT")

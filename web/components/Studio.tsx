@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   FolderPlus,
   ArrowUpRight,
+  ChevronRight,
   UserCircle,
   Folder,
   Grid2X2,
@@ -30,6 +31,7 @@ import {
   db,
   create,
   metadata,
+  renameProject,
   id,
   discard,
   readFile,
@@ -39,8 +41,11 @@ import {
 } from "../lib/projects";
 import { preview } from "../lib/thumbnails";
 import Editor from "./Editor";
-import { RoomEntry, Rooms } from "./Rooms";
-import { api, login } from "../lib/collaboration/client";
+import { JoinRoom, RoomEntry, Rooms } from "./Rooms";
+import { api, login, HttpFailure, syncPending, interrupted } from "../lib/collaboration/client";
+import { rememberAccount, localScene } from "../lib/collaboration/storage";
+
+type AccountProfile = { user: string; picture?: string };
 
 function elapsed(time: number) {
   const d = (Date.now() - time) / 1000;
@@ -147,10 +152,11 @@ export default function Studio() {
   const folder = useRef<HTMLInputElement>(null),
     file = useRef<HTMLInputElement>(null),
     find = useRef<HTMLInputElement>(null);
-  const [account, setAccount] = useState("");
-  const invite = location.pathname.startsWith("/r/")
-    ? location.pathname.split("/")[2]
-    : "";
+  const [profile, setProfile] = useState<AccountProfile | null>();
+  const account = profile === null ? "" : profile?.user;
+  const [invite, navigate] = useState(() =>
+    location.pathname.startsWith("/r/") ? location.pathname.split("/")[2] : "",
+  );
   const label = labels.find((l) => l.id === view);
   async function refresh() {
     const d = await db(),
@@ -178,6 +184,56 @@ export default function Studio() {
   }
   useEffect(() => {
     document.documentElement.lang = language;
+    if (process.env.NODE_ENV === "production" && navigator.serviceWorker) {
+      void navigator.serviceWorker
+        .register("/offline.js")
+        .then(() => navigator.serviceWorker.ready)
+        .then((worker) =>
+          worker.active?.postMessage({
+            assets: performance
+              .getEntriesByType("resource")
+              .map((resource) => resource.name),
+          }),
+        )
+        .catch(() => {});
+    }
+  }, []);
+  useEffect(() => {
+    if (invite || current) return;
+    let cancelled = false;
+    const account = async () => {
+      try {
+        const profile = await api<AccountProfile>("me");
+        if (cancelled) return;
+        rememberAccount(profile.user);
+        setProfile(profile);
+      } catch (e) {
+        if (cancelled) return;
+        if (e instanceof HttpFailure && e.status === 401) rememberAccount();
+        const user = interrupted(e) && localStorage.getItem("flowcydraw.account");
+        setProfile(user ? { user } : null);
+      }
+    };
+    void account();
+    window.addEventListener("online", account);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("online", account);
+    };
+  }, [invite, current]);
+  useEffect(() => {
+    // Reconnect closed rooms even while another drawing is open. A periodic
+    // retry also covers service outages that never fired an online event.
+    const replay = () => void syncPending().catch(() => {});
+    replay();
+    window.addEventListener("online", replay);
+    const retry = window.setInterval(replay, 30000);
+    return () => {
+      window.removeEventListener("online", replay);
+      clearInterval(retry);
+    };
+  }, [invite, current]);
+  useEffect(() => {
     if (invite) return;
     run(async () => {
       const openID = new URLSearchParams(location.search).get("drawing");
@@ -186,10 +242,10 @@ export default function Studio() {
       else if (!localStorage.welcomed) show("Welcome");
       loaded(true);
     }, "Loading Projects…");
-  }, []);
+  }, [invite]);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if (!(e.metaKey || e.ctrlKey) || current || modal) return;
+      if (!(e.metaKey || e.ctrlKey) || current || invite || modal) return;
       const k = e.key.toLowerCase();
       if (k === "f" || (k === "o" && e.shiftKey)) {
         e.preventDefault();
@@ -203,7 +259,25 @@ export default function Studio() {
     addEventListener("keydown", keys);
     return () => removeEventListener("keydown", keys);
   });
+  async function sceneFor(p: Project) {
+    const scene = p.room
+      ? await localScene(p.room)
+      : await (await db()).get("scenes", p.id);
+    if (!scene) throw Error("Drawing unavailable");
+    return scene;
+  }
+  function openRoom(path: string) {
+    show("");
+    toggle(false);
+    history.replaceState(null, "", path);
+    navigate(path.slice(3));
+  }
   async function open(p: Project) {
+    if (p.room) {
+      await metadata({ ...p, visited: Date.now() }, "Opened");
+      openRoom("/r/room-" + p.room);
+      return;
+    }
     let scene = await (await db()).get("scenes", p.id);
     if (!scene) throw Error("Drawing unavailable");
     if (p.handle) {
@@ -379,7 +453,12 @@ export default function Studio() {
                 <Thumbnail p={p} key={p.rev} />
                 <b>{p.name}</b>
                 <small title={p.source}>
-                  {p.handle ? t("Linked file") : t("This browser")} ·{" "}
+                  {p.room
+                    ? t("Shared")
+                    : p.handle
+                      ? t("Linked file")
+                      : t("This browser")}{" "}
+                  ·{" "}
                   {elapsed(title.includes("Visited") ? p.visited! : p.modified)}
                 </small>
               </button>
@@ -413,7 +492,17 @@ export default function Studio() {
     show("");
     if (draw) start();
   }
-  if (invite) return <RoomEntry invitation={invite} />;
+  if (invite)
+    return (
+      <RoomEntry
+        key={invite}
+        invitation={invite}
+        leave={() => {
+          history.replaceState(null, "", "/");
+          navigate("");
+        }}
+      />
+    );
   if (current)
     return (
       <Editor
@@ -428,6 +517,7 @@ export default function Studio() {
   const all = projects.filter(
     (p) =>
       !!p.trash === (view === "Trash") &&
+      (view !== "Private" || !p.room) &&
       (!label || p.labels.includes(view)) &&
       [
         p.name,
@@ -512,80 +602,101 @@ export default function Studio() {
         />
       )}
       <aside className={"side " + (drawer ? "shown" : "")}>
-        <div className="brand">
-          <img src="/icon.png" alt="" />
-          FlowcyDraw
-        </div>
-        <button className="primary" onClick={start}>
-          <Plus /> {t("Start Drawing")}
-        </button>
-        <button onClick={pick}>
-          <FolderOpen />
-          {t("Open Drawing")}
-        </button>
-        <button onClick={() => folder.current?.click()}>
-          <FolderPlus />
-          {t("Add Folder")}
-        </button>
-        <button onClick={() => dialog("Join Room")}>
-          <Link2 />
-          {t("Join Room")}
-        </button>
-        <h4>{t("Library")}</h4>
-        {nav("Projects", <Grid2X2 />)}
-        {nav("All Projects", <Files />)}
-        {nav("Private", <LockKeyhole />)}
-        {nav("Shared", <Users />)}
-        {nav("Recent Activity", <History />)}
-        {nav("Trash", <Trash2 />)}
-        <h4>
-          {t("Collections")}{" "}
-          <button
-            aria-label={t("New Collection")}
-            onClick={() => dialog("New Collection")}
-          >
-            <Plus />
-          </button>
-        </h4>
-        {labels.map((l) => (
-          <div
-            className="group"
-            key={l.id}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.stopPropagation();
-              drop(e, l.id);
-            }}
-          >
-            {nav(l.name, <Folder />, l.id)}
-            <button
-              aria-label={t("Collection actions")}
-              onClick={() => dialog("Manage Collection", undefined, l)}
-            >
-              <Ellipsis />
-            </button>
+        <nav className="sideMenu">
+          <div className="brand">
+            <img src="/icon.png" alt="" />
+            FlowcyDraw
           </div>
-        ))}
-        <div className="push" />
-        <button
-          onClick={() => {
-            show("Account");
-            void api<{ user: string }>("me")
-              .then((result) => setAccount(result.user))
-              .catch(() => setAccount(""));
-          }}
-        >
-          <UserCircle />
-          {t("Account")}
-        </button>
-        <button onClick={() => show("Welcome")}>
-          <Play />
-          {t("Replay Welcome")}
-        </button>
-        <button onClick={() => show("Import a drawing")}>
-          <ArrowUpRight />
-          {t("Import as Copy")}
-        </button>
+          <button className="primary" onClick={start}>
+            <Plus /> {t("Start Drawing")}
+          </button>
+          <button onClick={pick}>
+            <FolderOpen />
+            {t("Open Drawing")}
+          </button>
+          <button onClick={() => folder.current?.click()}>
+            <FolderPlus />
+            {t("Add Folder")}
+          </button>
+          <button onClick={() => dialog("Join Room")}>
+            <Link2 />
+            {t("Join Room")}
+          </button>
+          <h4>{t("Library")}</h4>
+          {nav("Projects", <Grid2X2 />)}
+          {nav("All Projects", <Files />)}
+          {nav("Private", <LockKeyhole />)}
+          {nav("Shared", <Users />)}
+          {nav("Recent Activity", <History />)}
+          {nav("Trash", <Trash2 />)}
+          <h4>
+            {t("Collections")}{" "}
+            <button
+              aria-label={t("New Collection")}
+              onClick={() => dialog("New Collection")}
+            >
+              <Plus />
+            </button>
+          </h4>
+          {labels.map((l) => (
+            <div
+              className="group"
+              key={l.id}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.stopPropagation();
+                drop(e, l.id);
+              }}
+            >
+              {nav(l.name, <Folder />, l.id)}
+              <button
+                aria-label={t("Collection actions")}
+                onClick={() => dialog("Manage Collection", undefined, l)}
+              >
+                <Ellipsis />
+              </button>
+            </div>
+          ))}
+          <div className="push" />
+          <button onClick={() => show("Welcome")}>
+            <Play />
+            {t("Replay Welcome")}
+          </button>
+          <button onClick={() => show("Import a drawing")}>
+            <ArrowUpRight />
+            {t("Import as Copy")}
+          </button>
+        </nav>
+        <div className="accountFooter">
+          <h4>{t("Account")}</h4>
+          <button
+            className="sidebarAccount"
+            disabled={account === undefined}
+            onClick={() => dialog("Account")}
+          >
+            {profile ? (
+              <span className="accountAvatar" aria-hidden="true">
+                {Array.from(profile.user)[0]?.toUpperCase()}
+                {profile.picture && (
+                  <img
+                    src={profile.picture}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onError={(event) => (event.currentTarget.hidden = true)}
+                  />
+                )}
+              </span>
+            ) : (
+              <UserCircle />
+            )}
+            <span>
+              {account === undefined
+                ? t("Checking account…")
+                : account || t("Sign In")}
+            </span>
+            <ChevronRight />
+          </button>
+        </div>
       </aside>
       <div className="content">
         <header>
@@ -618,7 +729,7 @@ export default function Studio() {
             {view === "Recent Activity" ? (
               activity
             ) : view === "Shared" ? (
-              <Rooms />
+              <Rooms open={openRoom} />
             ) : (
               <>
                 {multi.length > 0 && (
@@ -707,11 +818,15 @@ export default function Studio() {
                   <b>{account}</b>
                   <button
                     onClick={() => {
-                      void fetch("/api/logout", { method: "POST" }).then(() => {
-                        setAccount("");
+                      if (!confirm(t("Sign out of FlowcyDraw?"))) return;
+                      show("");
+                      run(async () => {
+                        await api("logout", {});
+                        rememberAccount();
+                        setProfile(null);
                         sessionStorage.clear();
                         location.href = "/";
-                      });
+                      }, "Signing out…");
                     }}
                   >
                     {t("Sign Out")}
@@ -730,6 +845,8 @@ export default function Studio() {
                 </>
               )}
             </div>
+          ) : modal === "Join Room" ? (
+            <JoinRoom account={account} open={openRoom} />
           ) : modal === "Welcome" ? (
             <Welcome done={welcome} />
           ) : modal === "Import a drawing" ? (
@@ -787,16 +904,18 @@ export default function Studio() {
                   >
                     {t("Open")}
                   </button>
-                  <button onClick={() => show("Rename Drawing")}>
-                    {t("Rename")}
-                  </button>
+                  {!target.room && (
+                    <button onClick={() => show("Rename Drawing")}>
+                      {t("Rename")}
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       show("");
                       run(async () =>
                         create(
                           target.name + t(" copy"),
-                          await (await db()).get("scenes", target.id),
+                          await sceneFor(target),
                         ),
                       );
                     }}
@@ -810,10 +929,7 @@ export default function Studio() {
                     onClick={() => {
                       show("");
                       run(async () =>
-                        download(
-                          target.name,
-                          (await (await db()).get("scenes", target.id))!,
-                        ),
+                        download(target.name, await sceneFor(target)),
                       );
                     }}
                   >
@@ -883,24 +999,10 @@ export default function Studio() {
                 e.preventDefault();
                 const name = input.trim();
                 if (!name) return;
-                if (modal === "Join Room") {
-                  try {
-                    const u = new URL(name);
-                    if (
-                      u.origin === location.origin &&
-                      /^\/r\/[\w-]+$/.test(u.pathname)
-                    ) {
-                      location.href = u.pathname;
-                      return;
-                    }
-                  } catch {}
-                  fail("Enter a FlowcyDraw invitation URL.");
-                  return;
-                }
                 show("");
                 run(async () => {
                   if (modal === "Rename Drawing" && target) {
-                    await metadata({ ...target, name }, "Renamed");
+                    await renameProject(target, name);
                     return;
                   }
                   const l = { name, id: group?.id ?? id() };
@@ -914,9 +1016,7 @@ export default function Studio() {
               <input
                 autoFocus
                 required
-                placeholder={
-                  modal === "Join Room" ? t("Paste invitation link") : t("Name")
-                }
+                placeholder={t("Name")}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
               />
@@ -949,9 +1049,7 @@ export default function Studio() {
                     {t("Delete Collection")}
                   </button>
                 )}
-                <button className="primary">
-                  {modal === "Join Room" ? t("Join Room") : t("Save")}
-                </button>
+                <button className="primary">{t("Save")}</button>
               </footer>
             </form>
           )}
