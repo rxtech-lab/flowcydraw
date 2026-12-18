@@ -241,7 +241,7 @@ struct PropertyControls: View {
         actionLabel("Duplicate", symbol: "plus.square.on.square")
       }.keyboardShortcut("d")
       Button {
-        editor.update { e in e.raw["angle"] = .number(e.n("angle") + .pi / 12) }
+        editor.rotateSelection()
       } label: {
         actionLabel("Rotate", symbol: "rotate.right")
       }

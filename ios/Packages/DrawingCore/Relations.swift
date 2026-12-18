@@ -115,7 +115,7 @@ extension Scene {
     }
   }
 
-  /// Map each bound endpoint from its original shape to the resized shape.
+  /// Map each bound endpoint from its original shape to the resized or rotated shape.
   public mutating func resize(_ ids: Set<String>, using update: (inout Element) -> Void) {
     var transforms: [String: CGAffineTransform] = [:]
     for i in elements.indices where ids.contains(elements[i].id) {
@@ -125,7 +125,7 @@ extension Scene {
       guard old != elements[i] else { continue }
       let w = elements[i].n("width"), h = elements[i].n("height")
       elements[i].touch()
-      guard old.localBounds != elements[i].localBounds || old.origin != elements[i].origin else {
+      guard old.localBounds != elements[i].localBounds || old.transform != elements[i].transform else {
         continue
       }
       transforms[old.id] = old.transform.inverted()

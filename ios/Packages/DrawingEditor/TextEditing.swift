@@ -74,7 +74,7 @@ extension Editor {
 
   func editText(at point: CGPoint) {
     let target = scene.layout.elements.last {
-      $0.bounds.insetBy(dx: -5 / zoom, dy: -5 / zoom).contains(point)
+      $0.hitBoxContains(point, zoom: zoom)
     }
     editText(target: target, at: point)
   }

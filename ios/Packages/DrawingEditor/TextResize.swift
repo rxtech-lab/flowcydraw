@@ -1,15 +1,30 @@
 import DrawingCore
 import Foundation
 
+extension Editor {
+  func rotateSelection() {
+    let ids = selected
+    func rotate(_ element: inout Element) {
+      element.raw["angle"] = .number(element.n("angle") + .pi / 12)
+    }
+    if ids.count == 1, scene.visible.contains(where: { ids.contains($0.id) && $0.standaloneText }) {
+      change { $0.resize(ids, using: rotate) }
+    } else {
+      update(rotate)
+    }
+  }
+}
+
 enum TextHandle: CaseIterable {
-  case topLeft, topRight, bottomLeft, bottomRight, left, right
+  case topLeft, topRight, bottomLeft, bottomRight, left, right, rotation
 
   private var leading: Bool { self == .left || self == .topLeft || self == .bottomLeft }
   private var bottom: Bool { self == .bottomLeft || self == .bottomRight }
   var side: Bool { self == .left || self == .right }
 
-  func point(in box: CGRect) -> CGPoint {
-    CGPoint(x: leading ? box.minX : box.maxX, y: side ? box.midY : bottom ? box.maxY : box.minY)
+  func point(in box: CGRect, zoom: Double) -> CGPoint {
+    if self == .rotation { return CGPoint(x: box.midX, y: box.minY - 24 / zoom) }
+    return CGPoint(x: leading ? box.minX : box.maxX, y: side ? box.midY : bottom ? box.maxY : box.minY)
   }
 
   // Work in the element's axes, then restore the opposite corner in scene space.
@@ -48,6 +63,25 @@ enum TextHandle: CaseIterable {
 
 extension Element {
   var standaloneText: Bool { kind == "text" && s("containerId").isEmpty }
+
+  func hitBoxContains(_ point: CGPoint, zoom: Double) -> Bool {
+    let box = standaloneText ? localBounds : bounds
+    let location = standaloneText ? point.applying(transform.inverted()) : point
+    return box.insetBy(dx: -5 / zoom, dy: -5 / zoom).contains(location)
+  }
+
+  mutating func rotateText(from start: CGPoint, to pointer: CGPoint, snap: Bool) {
+    // Use the actual grab point so an off-center press doesn't jump to the handle center.
+    let center = CGPoint(x: origin.x + localBounds.midX, y: origin.y + localBounds.midY)
+    let x = start.x - center.x, y = start.y - center.y
+    let u = pointer.x - center.x, v = pointer.y - center.y
+    guard pointer != start, pointer != center else { return }
+    let delta = atan2(x * v - y * u, x * u + y * v)
+    let step = Double.pi / 12
+    let angle = n("angle") + delta
+    raw["angle"] = .number(snap ? (angle / step).rounded() * step : angle)
+  }
+
   func textSelectionBox(zoom: Double) -> CGRect {
     // Separate the side grips from the corners even on a single small line.
     let padding = 6 / zoom
@@ -60,7 +94,7 @@ extension Element {
     let local = point.applying(transform.inverted())
     let box = textSelectionBox(zoom: zoom)
     func distance(_ handle: TextHandle) -> Double {
-      let p = handle.point(in: box)
+      let p = handle.point(in: box, zoom: zoom)
       return hypot(local.x - p.x, local.y - p.y) * zoom
     }
     guard let nearest = TextHandle.allCases.min(by: { distance($0) < distance($1) }),

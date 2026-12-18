@@ -95,6 +95,7 @@ public struct Sample: Sendable {
   public var committedScene: DrawingCore.Scene { before ?? scene }
   var resizing = false
   private var textHandle: TextHandle?
+  fileprivate var rotatingText: Bool { textHandle == .rotation }
   private var pointerStart = CGPoint.zero
   private var bindingTargets: [Int?] = [nil, nil]
   var bindingHighlights: Set<Int> {
@@ -138,7 +139,7 @@ public struct Sample: Sendable {
     scene.layout.elements.last { e in
       guard !e.locked else { return false }
       guard e.kind == "line" || e.kind == "arrow" else {
-        return e.bounds.insetBy(dx: -5 / zoom, dy: -5 / zoom).contains(p)
+        return e.hitBoxContains(p, zoom: zoom)
       }
       let radius = (touch ? 12.0 : 6.0) / zoom + e.n("strokeWidth", 2) / 2
       let local = p.applying(e.transform.inverted())
@@ -186,10 +187,11 @@ public struct Sample: Sendable {
       return
     }
     if tool == .select {
-      if selected.count == 1, input.modifiers == 0,
+      if selected.count == 1,
         let label = scene.visible.first(where: { selected.contains($0.id) }),
         label.standaloneText, !label.locked,
-        let handle = label.textHandle(at: location, zoom: zoom, touch: input.source == .touch)
+        let handle = label.textHandle(at: location, zoom: zoom, touch: input.source == .touch),
+        input.modifiers == 0 || handle == .rotation
       {
         textHandle = handle
         return
@@ -254,7 +256,12 @@ public struct Sample: Sendable {
         }
       } else if let textHandle {
         scene = before
-        if d != .zero { scene.resize(selected) { textHandle.resize(&$0, by: d) } }
+        if textHandle == .rotation {
+          let grab = pointerStart
+          scene.resize(selected) { $0.rotateText(from: grab, to: pointer, snap: input.modifiers != 0) }
+        } else if d != .zero {
+          scene.resize(selected) { textHandle.resize(&$0, by: d) }
+        }
       } else if marquee != nil {
         marquee = box
         selected = Set(
@@ -515,10 +522,10 @@ public struct Board: View {
               c.stroke(box)
               c.setFillColor(Ink.color("#ffffff"))
               for handle in TextHandle.allCases {
-                let p = handle.point(in: box)
+                let p = handle.point(in: box, zoom: ed.zoom)
                 let r = 4 / ed.zoom
                 let rect = CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)
-                if handle.side {
+                if handle.side || handle == .rotation {
                   c.fillEllipse(in: rect)
                   c.strokeEllipse(in: rect)
                 } else {
@@ -595,6 +602,7 @@ public struct Board: View {
     }
     .onChange(of: ed.tool) { ed.inspectorOverride = nil }
     .sensoryFeedback(.selection, trigger: ed.inspectorOverride)
+    .sensoryFeedback(.selection, trigger: ed.rotatingText) { _, active in active }
     .sensoryFeedback(.selection, trigger: ed.bindingHighlights) { old, new in
       !new.isSubset(of: old)
     }
