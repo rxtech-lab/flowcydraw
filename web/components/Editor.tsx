@@ -1,5 +1,5 @@
 import { language, t } from "../lib/i18n";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, type FormEvent } from "react";
 import {
   Excalidraw,
   serializeAsJSON,
@@ -7,11 +7,19 @@ import {
   CaptureUpdateAction,
 } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI as API } from "@excalidraw/excalidraw/types";
-import { ArrowLeft, Sparkles, Share2, Download, Palette } from "lucide-react";
+import {
+  ArrowLeft,
+  Sparkles,
+  Share2,
+  Download,
+  Palette,
+  Pencil,
+} from "lucide-react";
 import {
   type Project,
   type Scene,
   metadata,
+  renameProject,
   id,
   preserve,
   download,
@@ -33,6 +41,7 @@ import {
 } from "../lib/styles";
 import { portableElement, restoreStyle, shaped } from "../lib/styleElements";
 import { Styles, itemStyle } from "./Styles";
+import { Dialog } from "./Studio";
 import { RoomPointers } from "./RoomPointers";
 import { SharingControls } from "./Rooms";
 const signature = (a: API) =>
@@ -65,6 +74,11 @@ export default function Editor({
     ),
     [status, set] = useState(""),
     [dark, theme] = useState(matchMedia("(prefers-color-scheme:dark)").matches);
+  const [name, setName] = useState(project.name),
+    [renaming, setRenaming] = useState(false),
+    [draftName, setDraftName] = useState(""),
+    [savingRename, setSavingRename] = useState(false),
+    [renameError, setRenameError] = useState("");
   const [styles, showStyles] = useState(false);
   const [catalog, setCatalog] = useState(readStyles);
   const preset = activeStyle(catalog);
@@ -86,6 +100,13 @@ export default function Editor({
     timer = useRef(0),
     failed = useRef(false);
   const locked = sharing || !!project.protected || (!!room && !room.writable);
+  const title = room ? room.title : name;
+  const canRename = !project.protected && (!room || room.state.role === "owner");
+  useEffect(() => {
+    if (!room || !room.title) return;
+    record.current = { ...record.current, name: room.title };
+    void renameProject({ room: room.room }, room.title).catch(() => {});
+  }, [room, room?.title]);
   useEffect(() => {
     if (!editor || locked) return;
     return watchLineBindings(editor);
@@ -184,11 +205,47 @@ export default function Editor({
       setSharing(false);
     }
   }
+  async function submitRename(e: FormEvent) {
+    e.preventDefault();
+    const next = draftName.trim();
+    if (!next || savingRename) return;
+    if (next === title) {
+      setRenaming(false);
+      return;
+    }
+    setSavingRename(true);
+    setRenameError("");
+    try {
+      if (room) {
+        await room.rename(next);
+        record.current = { ...record.current, name: next };
+        setName(next);
+        await renameProject({ room: room.room }, next).catch(() => {});
+      } else {
+        await flush();
+        const p = record.current;
+        await renameProject(p, next);
+        record.current = { ...p, name: next };
+        setName(next);
+      }
+      setRenaming(false);
+    } catch (err) {
+      setRenameError(
+        interrupted(err)
+          ? "Connection interrupted"
+          : err instanceof Error
+            ? err.message
+            : String(err),
+      );
+    } finally {
+      setSavingRename(false);
+    }
+  }
   async function saveFile() {
     await flush();
     const p = record.current;
     if (!p.handle || p.protected) {
-      download(p.name, snapshot());
+      download(room ? room.title : p.name, snapshot());
       return;
     }
     try {
@@ -203,7 +260,7 @@ export default function Editor({
       );
       set("Saved to disk");
     } catch (e) {
-      download(p.name, snapshot());
+      download(room ? room.title : p.name, snapshot());
       set(
         e instanceof Error ? e.message : "Could not save. Downloaded a copy.",
       );
@@ -294,7 +351,22 @@ export default function Editor({
           <ArrowLeft />
           <span>{t("Projects")}</span>
         </button>
-        <b>{project.name}</b>
+        <b className="editorTitle">{title}</b>
+        {canRename && (
+          <button
+            className="editorRename"
+            aria-label={t("Rename Drawing")}
+            title={t("Rename Drawing")}
+            disabled={sharing || (!!room && (!room.writable || room.offline))}
+            onClick={() => {
+              setDraftName(title);
+              setRenameError("");
+              setRenaming(true);
+            }}
+          >
+            <Pencil size={15} />
+          </button>
+        )}
         <small>
           {t(
             room
@@ -310,7 +382,7 @@ export default function Editor({
         <button
           aria-label={t("Download drawing")}
           title={t("Download drawing")}
-          onClick={() => download(project.name, snapshot())}
+          onClick={() => download(title, snapshot())}
         >
           <Download />
         </button>
@@ -376,7 +448,7 @@ export default function Editor({
       {failed.current && (
         <div role="alert" className="saveError">
           {t(status)}{" "}
-          <button onClick={() => download(project.name, snapshot())}>
+          <button onClick={() => download(title, snapshot())}>
             {t("Download backup")}
           </button>
         </div>
@@ -390,7 +462,7 @@ export default function Editor({
         <div className="canvas">
           <Excalidraw
             langCode={language}
-            name={project.name}
+            name={title}
             excalidrawAPI={(a) => attach(a)}
             initialData={initial}
             theme={dark ? "dark" : "light"}
@@ -485,7 +557,7 @@ export default function Editor({
             snapshot={snapshot}
             editor={editor}
             onCatalog={setCatalog}
-            project={project}
+            project={{ ...project, name: title }}
             close={() => {
               sessionStorage.removeItem("agent");
               panel(false);
@@ -493,6 +565,44 @@ export default function Editor({
           />
         )}
       </div>
+      {renaming && (
+        <Dialog
+          name="Rename Drawing"
+          close={() => {
+            if (!savingRename) setRenaming(false);
+          }}
+        >
+          <form className="stack" onSubmit={submitRename}>
+            <label htmlFor="drawingName">{t("Drawing name")}</label>
+            <input
+              id="drawingName"
+              autoFocus
+              required
+              value={draftName}
+              disabled={savingRename}
+              placeholder={t("Drawing name")}
+              onChange={(e) => setDraftName(e.target.value)}
+              onFocus={(e) => e.target.select()}
+            />
+            {renameError && <p role="alert">{t(renameError)}</p>}
+            <footer>
+              <button
+                type="button"
+                disabled={savingRename}
+                onClick={() => setRenaming(false)}
+              >
+                {t("Cancel")}
+              </button>
+              <button
+                className="primary"
+                disabled={savingRename || !draftName.trim()}
+              >
+                {t("Rename")}
+              </button>
+            </footer>
+          </form>
+        </Dialog>
+      )}
       {styles && (
         <Styles
           catalog={catalog}

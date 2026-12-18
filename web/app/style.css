@@ -694,6 +694,13 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.editor > header .editorRename {
+  padding: 6px;
+  color: var(--muted);
+}
+.editor > header .editorRename:hover {
+  color: var(--ink);
+}
 .editor > header small {
   margin-right: auto;
 }
