@@ -65,6 +65,16 @@ The editor preserves typed line breaks in `originalText` and saves the wrapped l
 
 [TextBoxTests.swift](../ios/Tests/TextBoxTests.swift) covers wrapping, Unicode, both sides, all four corners, rotated anchors, connected arrows, serialization and undo. [ProjectsUITests.swift](../ios/UITests/ProjectsUITests.swift) exercises the touch gestures and reopens the result.
 
+## 6. Rotate a text box
+
+Select one standalone text box. Drag the round handle above its top edge to rotate around the center. Hold **Shift** while dragging to snap to 15° increments. The **Rotate** button in Properties also turns the text 15° at a time. Attached arrow endpoints follow the text, and Undo reverses the whole drag.
+
+| iPhone simulator | iPad simulator | macOS editor view |
+| --- | --- | --- |
+| [![Rotated text on iPhone](screenshots/text-editing/iphone-text-rotated.png)](screenshots/text-editing/iphone-text-rotated.png) | [![Rotated text on iPad](screenshots/text-editing/ipad-text-rotated.png)](screenshots/text-editing/ipad-text-rotated.png) | [![Rotated text on Mac](screenshots/text-editing/mac-text-rotated.png)](screenshots/text-editing/mac-text-rotated.png) |
+
+The mobile screenshots come from the text box gesture test. The Mac capture uses the native Board view in an isolated window with simulated mouse input.
+
 ## Evidence and limits
 
 - **Desktop walkthrough.** Computer Use captured the live Excalidraw rectangle workflow and the Mac sample before and after the double-click change. The reference uses light appearance and the Mac uses dark appearance. Compare the interaction and selection state across these images.

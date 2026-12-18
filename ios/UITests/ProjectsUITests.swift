@@ -307,7 +307,8 @@ extension ProjectsUITests {
     let rotation = start.withOffset(CGVector(dx: 109, dy: -74))
     rotation.press(forDuration: 0.12, thenDragTo: rotation.withOffset(CGVector(dx: -36, dy: 8)))
     capture("TextRotated")
-    start.withOffset(CGVector(dx: 50, dy: 20)).doubleTap()
+    // This point falls inside the tilted text, below the original horizontal box.
+    start.withOffset(CGVector(dx: 55, dy: 90)).doubleTap()
     XCTAssertTrue(input.waitForExistence(timeout: 4))
     XCTAssertEqual(input.value as? String, text)
     XCTAssertEqual(input.frame.width, 228, accuracy: 10)
