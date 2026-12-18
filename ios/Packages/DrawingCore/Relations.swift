@@ -1,7 +1,40 @@
 import CoreGraphics
 import Foundation
 
+private extension CGPath {
+  func isNear(_ point: CGPoint, within distance: CGFloat) -> Bool {
+    copy(strokingWithWidth: 2 * distance, lineCap: .round, lineJoin: .round, miterLimit: 1)
+      .contains(point)
+  }
+}
+
 extension Element {
+  // Excalidraw uses the gap and signed offset of the line from the center
+  // when it recomputes an attachment after a move in the web editor.
+  fileprivate func binding(for arrow: Element, end: Int) -> Value {
+    let points = arrow.points
+    let local = arrow.transform.concatenating(transform.inverted())
+    let p = points[end == 0 ? 0 : points.count - 1].applying(local)
+    let q = points[end == 0 ? 1 : points.count - 2].applying(local)
+    let w = localBounds.midX, h = localBounds.midY
+    let dx = q.x - p.x, dy = q.y - p.y
+    let a = abs(dx * h), b = abs(dy * w)
+    let span = kind == "diamond" ? max(a, b) : a + b
+    let focus = span > 0 ? (dx * (p.y - h) - dy * (p.x - w)) / span : 0
+
+    // Measure the same contour used for hit testing only once, on release.
+    let path = shapeOutline
+    var low = 0.0
+    var gap = hypot(abs(p.x - w) + w, abs(p.y - h) + h)
+    while gap - low > 0.1 {
+      let mid = (gap + low) / 2
+      if path.isNear(p, within: mid) { gap = mid } else { low = mid }
+    }
+    return .object([
+      "elementId": .string(id), "gap": .number(max(1, gap)), "focus": .number(max(-1, min(1, focus))),
+    ])
+  }
+
   public var endpoints: [CGPoint] {
     guard kind == "line" || kind == "arrow", !locked else { return [] }
     let vertices = points
@@ -69,22 +102,28 @@ extension Scene {
         !shape.localBounds.isEmpty,
         shape.bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
       else { continue }
-      let band = shape.shapeOutline.copy(
-        strokingWithWidth: 2 * tolerance, lineCap: .round, lineJoin: .round, miterLimit: 1)
-      if band.contains(point.applying(shape.transform.inverted())) { return i }
+      let local = point.applying(shape.transform.inverted())
+      if shape.shapeOutline.isNear(local, within: tolerance) { return i }
     }
     return nil
   }
 
-  /// Map each bound endpoint from its original shape to the resized shape.
   public mutating func resize(_ ids: Set<String>, by delta: CGPoint) {
+    resize(ids) { element in
+      element.raw["width"] = .number(max(4, element.n("width") + delta.x))
+      element.raw["height"] = .number(max(4, element.n("height") + delta.y))
+    }
+  }
+
+  /// Map each bound endpoint from its original shape to the resized shape.
+  public mutating func resize(_ ids: Set<String>, using update: (inout Element) -> Void) {
     var transforms: [String: CGAffineTransform] = [:]
     for i in elements.indices where ids.contains(elements[i].id) {
       let old = elements[i]
-      guard !old.locked, old.points.isEmpty, !old.localBounds.isEmpty else { continue }
-      let w = max(4, old.n("width") + delta.x), h = max(4, old.n("height") + delta.y)
-      elements[i].raw["width"] = .number(w)
-      elements[i].raw["height"] = .number(h)
+      guard !old.locked, !old.deleted, old.points.isEmpty, !old.localBounds.isEmpty else { continue }
+      update(&elements[i])
+      guard old != elements[i] else { continue }
+      let w = elements[i].n("width"), h = elements[i].n("height")
       elements[i].touch()
       transforms[old.id] = old.transform.inverted()
         .concatenating(.init(scaleX: w / old.n("width"), y: h / old.n("height")))
@@ -136,9 +175,7 @@ extension Scene {
       elements[target].bind(to: arrow.id, type: "arrow")
       elements[target].touch()
     }
-    elements[index].raw[key] = .object([
-      "elementId": .string(elements[target].id), "gap": .number(0), "focus": .number(0),
-    ])
+    elements[index].raw[key] = elements[target].binding(for: arrow, end: end)
   }
 
   public func expanded(_ ids: Set<String>) -> Set<String> {

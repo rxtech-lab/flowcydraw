@@ -94,6 +94,7 @@ public struct Sample: Sendable {
   public var shared: Bool
   public var committedScene: DrawingCore.Scene { before ?? scene }
   var resizing = false
+  private var textHandle: TextHandle?
   private var pointerStart = CGPoint.zero
   private var bindingTargets: [Int?] = [nil, nil]
   var bindingHighlights: Set<Int> {
@@ -172,16 +173,29 @@ public struct Sample: Sendable {
         return
       }
     }
-    if tool == .text || (tool == .select && clickCount == 2 && input.modifiers == 0) {
-      editText(at: tool == .select ? location : start)
+    if tool == .select && clickCount == 2 && input.modifiers == 0 {
+      editText(at: location)
       return
     }
     pan = offset
     before = scene
     resizing = false
+    if tool == .text {
+      // Delay focus until release so the same gesture can draw a fixed-width box.
+      selected = []
+      return
+    }
     if tool == .select {
+      if selected.count == 1, input.modifiers == 0,
+        let label = scene.visible.first(where: { selected.contains($0.id) }),
+        label.standaloneText, !label.locked,
+        let handle = label.textHandle(at: location, zoom: zoom, touch: input.source == .touch)
+      {
+        textHandle = handle
+        return
+      }
       if let target = scene.layout.elements.first(where: {
-        selected.contains($0.id)
+        selected.contains($0.id) && !(selected.count == 1 && $0.standaloneText)
           && hypot(location.x - $0.bounds.maxX, location.y - $0.bounds.maxY) < 12 / zoom
       }), target.points.isEmpty {
         resizing = true
@@ -221,7 +235,7 @@ public struct Sample: Sendable {
   public func drag(_ input: Sample) {
     cursor = scenePoint(input.point)
     guard let before else { return }
-    let pt = marquee == nil ? position(input.point) : scenePoint(input.point)
+    let pt = marquee == nil || tool == .text ? position(input.point) : scenePoint(input.point)
     let pointer = scenePoint(input.point)
     let tolerance = (input.source == .touch ? 22.0 : 12.0) / zoom
     let d = CGPoint(x: pt.x - start.x, y: pt.y - start.y)
@@ -238,6 +252,9 @@ public struct Sample: Sendable {
           bindingTargets[endpoint.end] = target
           scene.elements[endpoint.index].moveEndpoint(endpoint.end, to: target == nil ? pt : pointer)
         }
+      } else if let textHandle {
+        scene = before
+        if d != .zero { scene.resize(selected) { textHandle.resize(&$0, by: d) } }
       } else if marquee != nil {
         marquee = box
         selected = Set(
@@ -254,7 +271,10 @@ public struct Sample: Sendable {
         scene.elements[i].raw["isDeleted"] = .flag(true)
         scene.elements[i].touch()
       }
-    case .text: break
+    case .text:
+      let font = Double(style?.fontSize ?? 20)
+      marquee = box.width >= max(font, 8 / zoom)
+        ? CGRect(x: box.minX, y: start.y, width: box.width, height: font * 1.25) : nil
     default:
       guard var e = scene.elements.popLast() else { return }
       if tool == .freedraw {
@@ -284,12 +304,22 @@ public struct Sample: Sendable {
     before = nil
     defer {
       endpoint = nil
+      textHandle = nil
       bindingTargets = [nil, nil]
     }
+    let textBox = marquee
     marquee = nil
     if cancel {
       scene = previous
       offset = pan
+      return
+    }
+    if tool == .text {
+      if let textBox {
+        editText(in: textBox)
+      } else {
+        editText(at: start)
+      }
       return
     }
     if let endpoint, scene != previous {
@@ -391,6 +421,7 @@ public struct Sample: Sendable {
   public func insertLabel(_ text: String, at point: CGPoint) {
     var label = Element.label(text, at: point)
     style?.apply(to: &label)
+    label.setContent(text)
     change { $0.elements.append(label) }
   }
   public func applyStyle(_ preset: DrawingStyle) {
@@ -400,6 +431,7 @@ public struct Sample: Sendable {
         var e = scene.elements[i]
         guard ids.contains(e.id), !e.locked, !e.deleted else { continue }
         preset.apply(to: &e)
+        if e.standaloneText { e.setContent(e.s("originalText", e.s("text"))) }
         if e != scene.elements[i] {
           e.touch()
           scene.elements[i] = e
@@ -476,6 +508,27 @@ public struct Board: View {
           c.setLineWidth(1.5 / ed.zoom)
           if let m = ed.marquee { c.stroke(m) }
           for e in ed.scene.layout.elements where ed.selected.contains(e.id) {
+            if e.standaloneText, ed.selected.count == 1 {
+              c.saveGState()
+              c.concatenate(e.transform)
+              let box = e.textSelectionBox(zoom: ed.zoom)
+              c.stroke(box)
+              c.setFillColor(Ink.color("#ffffff"))
+              for handle in TextHandle.allCases {
+                let p = handle.point(in: box)
+                let r = 4 / ed.zoom
+                let rect = CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)
+                if handle.side {
+                  c.fillEllipse(in: rect)
+                  c.strokeEllipse(in: rect)
+                } else {
+                  c.fill(rect)
+                  c.stroke(rect)
+                }
+              }
+              c.restoreGState()
+              continue
+            }
             let endpoints = e.endpoints
             if !endpoints.isEmpty {
               let h = 5.5 / ed.zoom

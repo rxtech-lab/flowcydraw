@@ -33,11 +33,6 @@ import {
 } from "../lib/styles";
 import { portableElement, restoreStyle, shaped } from "../lib/styleElements";
 import { Styles, itemStyle } from "./Styles";
-import {
-  participants,
-  memberName,
-  memberColor,
-} from "../lib/collaboration/members";
 import { RoomPointers } from "./RoomPointers";
 import { SharingControls } from "./Rooms";
 const signature = (a: API) =>
@@ -48,30 +43,6 @@ const signature = (a: API) =>
     a.getAppState().viewBackgroundColor,
     a.getAppState().gridSize,
   ]);
-function RoomAvatars({ room }: { room: LiveRoom }) {
-  const members = participants(room.state.members);
-  return (
-    <div className="roomAvatars" role="group" aria-label={t("Room members")}>
-      {members.slice(0, 4).map((m) => (
-        <span
-          key={m.user_id}
-          role="img"
-          aria-label={memberName(m)}
-          title={memberName(m)}
-          style={{ backgroundColor: memberColor(m) }}
-        >
-          {Array.from(memberName(m))[0].toUpperCase()}
-        </span>
-      ))}
-      {members.length > 4 && (
-        <span title={members.slice(4).map(memberName).join(", ")}>
-          +{members.length - 4}
-        </span>
-      )}
-    </div>
-  );
-}
-
 export default function Editor({
   project,
   scene,
@@ -365,7 +336,6 @@ export default function Editor({
             <span>{t("Agent")}</span>
           </button>
         )}
-        {room && <RoomAvatars room={room} />}
         {!project.protected && (
           <button
             className="primary"

@@ -5,6 +5,7 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>appclips:draw.flowcy.app</string>
+		<string>webcredentials:rxlab.app</string>
 	</array>
 	<key>com.apple.developer.on-demand-install-capable</key>
 	<true/>

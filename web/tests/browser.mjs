@@ -758,10 +758,14 @@ try {
   await assistant.mouse.move(area.x + area.width * 0.485, area.y + area.height * 0.47, { steps: 10 });
   await assistant.mouse.up();
   const bound = await getDoc(assistant);
-  const line = bound.elements.at(-1);
-  assert.equal(line.endArrowhead, null);
-  assert.equal(line.startBinding.elementId, nodes[0].id);
-  assert.equal(line.endBinding.elementId, nodes[1].id);
+  const boundLine = bound.elements.at(-1);
+  assert.equal(boundLine.endArrowhead, null);
+  assert.equal(boundLine.startBinding.elementId, nodes[0].id);
+  assert.equal(boundLine.endBinding.elementId, nodes[1].id);
+  // Neither endpoint should be pulled across the gap to the rectangle.
+  assert.ok(boundLine.x > nodes[0].x + nodes[0].width + 1);
+  assert.ok(boundLine.x + boundLine.points[1][0] < nodes[1].x - 1);
+  assert.ok(boundLine.startBinding.gap > 1 && boundLine.endBinding.gap > 1);
   const x = area.x + area.width * 0.62, y = area.y + area.height * 0.5;
   await assistant.mouse.move(x, y);
   await assistant.mouse.down();
@@ -887,8 +891,8 @@ try {
   assert.ok(received.has(body), "Owner did not receive the encrypted cursor");
   await network.detach();
   await expect(owner.locator(".roomPointer span").filter({ hasText: "Jake Lee" })).toBeVisible();
-  await expect(owner.locator('.roomAvatars [title="Jake Lee"]')).toBeVisible();
-  await expect(owner.locator('.roomAvatars [title="Rae Kim"]')).toBeVisible();
+  await expect(owner.locator(".editor > header [role=img]")).toHaveCount(0);
+  await expect(owner.getByRole("button", { name: "Members", exact: true })).toBeVisible();
   await shot(owner, "room");
   assert.equal(
     (await getDoc(owner, "Team roadmap.excalidraw")).elements.length,

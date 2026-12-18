@@ -1,3 +1,4 @@
+import Darwin
 import DrawingCore
 import DrawingDocuments
 import Foundation
@@ -48,6 +49,10 @@ public struct Catalog: Sendable {
   public var projects: [Project] = [], labels: [CollectionLabel] = [], links: [Membership] = [],
     events: [Activity] = []
   public init() {}
+  public func collections(for project: String) -> [CollectionLabel] {
+    let ids = Set(links.lazy.filter { $0.project == project }.map(\.label))
+    return labels.filter { ids.contains($0.id) }
+  }
   public func contains(_ project: String, in label: String) -> Bool {
     links.contains { $0.project == project && $0.label == label }
   }
@@ -339,10 +344,10 @@ public actor Library {
     var p = Project(url: root, source: cloud ? .cloud : .local)
     var folder = root.appending(path: "Drawings")
     if cloud {
-      guard let account, let drive = FileManager.default.url(forUbiquityContainerIdentifier: nil)
+      guard cloudReady, let account, let drive = cloudDirectory
       else { throw DrawingError.unavailable }
       p.cloudAccount = account
-      folder = drive.appending(path: "Documents/FlowcyDraw")
+      folder = drive
     }
     let dir = folder.appending(path: p.id)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -414,19 +419,171 @@ public actor Library {
     try FileManager.default.removeItem(at: p.url)
     try forget(id)
   }
-  public func label(_ item: CollectionLabel, cloud: Bool = false) throws {
+  public func label(_ item: CollectionLabel, cloud: Bool = false, roomDevice: String? = nil) throws {
     var v = item
     v.date = Date()
-    v.operation = UUID().uuidString
-    if cloud {
-      guard account != nil else { throw DrawingError.unavailable }
-      v.cloudAccount = account
-    }
-    try db.transaction {
+    try changingCollections { files in
+      let old = try db.rows("labels", CollectionLabel.self, id: item.id).first
+      if old != nil { v.operation = UUID().uuidString }
+      guard old?.cloudAccount == item.cloudAccount, old?.deleted != true else {
+        throw DrawingError.changed
+      }
+      if cloud || item.cloudAccount != nil {
+        guard cloudReady, let account, let folder = cloudDirectory,
+          item.cloudAccount == nil || item.cloudAccount == account
+        else { throw DrawingError.unavailable }
+        v.cloudAccount = account
+        if let old, old.cloudAccount == nil {
+          guard !v.deleted, old.operation == item.operation else { throw DrawingError.changed }
+          try migrateMembers(
+            of: v.id, owner: account, folder: folder, roomDevice: roomDevice,
+            files: &files)
+        }
+        guard cloudReady else { throw DrawingError.unavailable }
+        try enqueue(Change(id: v.operation, account: account, label: v))
+      }
       try db.put("labels", v)
-      if let a = v.cloudAccount { try enqueue(Change(id: v.operation, account: a, label: v)) }
     }
   }
+
+  /// Apply all picker changes together. A cloud copy of an external file can be
+  /// shared between multiple destinations selected in the same operation.
+  public func updateCollections(
+    _ edits: [CollectionLabel: Bool], projects: Set<String>, new: CollectionLabel? = nil,
+    syncNew: Bool = false, roomDevice: String? = nil
+  ) throws {
+    try changingCollections { files in
+      var destinations = edits
+      if var label = new {
+        guard !label.deleted, label.cloudAccount == nil,
+          try db.rows("labels", CollectionLabel.self, id: label.id).isEmpty
+        else {
+          throw DrawingError.changed
+        }
+        if syncNew {
+          guard cloudReady, let account else { throw DrawingError.unavailable }
+          label.cloudAccount = account
+          try enqueue(Change(id: label.operation, account: account, label: label))
+        }
+        try db.put("labels", label)
+        destinations[label] = true
+      }
+      for label in destinations.keys {
+        guard let current = try db.rows("labels", CollectionLabel.self, id: label.id).first,
+          !current.deleted, current.cloudAccount == label.cloudAccount
+        else { throw DrawingError.changed }
+      }
+      for id in projects {
+        try Task.checkCancellation()
+        let project = try lookup(id)
+        guard project.trashed == nil else { throw DrawingError.changed }
+        var cloudID: String?
+        for (label, add) in destinations {
+          if add, let owner = label.cloudAccount {
+            guard cloudReady, account == owner, let cloudDirectory else {
+              throw DrawingError.unavailable
+            }
+            if cloudID == nil {
+              cloudID = try cloudProject(
+                project, owner: owner, folder: cloudDirectory, roomDevice: roomDevice, files: &files
+              ).id
+            }
+            try assign(cloudID ?? id, label.id, true)
+          } else {
+            try assign(id, label.id, add)
+          }
+        }
+      }
+    }
+  }
+
+  private struct CloudFiles {
+    var created = [URL]()
+    var originals = [Project]()
+  }
+
+  private func changingCollections(_ change: (inout CloudFiles) throws -> Void) throws {
+    var files = CloudFiles()
+    do {
+      try db.transaction { try change(&files) }
+    } catch {
+      for url in files.created.reversed() {
+        try? FileManager.default.removeItem(at: url)
+        // rmdir only succeeds if nothing else was added to the directory.
+        _ = rmdir(url.deletingLastPathComponent().path)
+      }
+      throw error
+    }
+    // Never remove the only copy or an original that changed during the move.
+    for p in files.originals where (try? digest(Files.read(p.url))) == p.revision {
+      try? FileManager.default.removeItem(at: p.url)
+      _ = rmdir(p.url.deletingLastPathComponent().path)
+    }
+  }
+
+  private func migrateMembers(
+    of label: String, owner: String, folder: URL, roomDevice: String?,
+    files: inout CloudFiles
+  ) throws {
+    let links = Membership.active(try db.rows("memberships", Membership.self)).filter {
+      $0.label == label
+    }
+    let groups = Dictionary(grouping: links, by: \.project)
+    for (id, events) in groups {
+      try Task.checkCancellation()
+      // A forgotten drawing can still have local membership history.
+      guard let project = try db.rows("projects", Project.self, id: id).first, project.trashed == nil else {
+        for event in events { try db.remove("memberships", event.id) }
+        continue
+      }
+      let p = try cloudProject(
+        project, owner: owner, folder: folder, roomDevice: roomDevice, files: &files)
+      // This collection has never synced. Publish exactly one active add per drawing.
+      for event in events { try db.remove("memberships", event.id) }
+      let link = Membership(project: p.id, label: label)
+      try db.put("memberships", link)
+      try enqueue(Change(id: link.id, account: owner, link: link))
+    }
+  }
+
+  private func cloudProject(
+    _ project: Project, owner: String, folder: URL, roomDevice: String?, files: inout CloudFiles
+  ) throws -> Project {
+    var p = project
+    guard p.roomID == nil || (roomDevice != nil && roomDevice == p.roomDevice),
+      p.source != .cloud || p.cloudAccount == owner
+    else { throw DrawingError.permission }
+    if p.source != .cloud {
+      let bytes = try Files.read(p.url)
+      guard digest(bytes) == p.revision, p.status != "Conflict", p.status != "Confirm replacement"
+      else { throw DrawingError.changed }
+      if p.source == .external {
+        // Keep the external index entry and its bookmarks independent of this copy.
+        p = Project(url: p.url, source: .cloud)
+      } else {
+        files.originals.append(p)
+      }
+      let dir = folder.appending(path: p.id)
+      let target = dir.appending(path: try safeName(p.name))
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+      do {
+        try bytes.write(to: target, options: .withoutOverwriting)
+      } catch {
+        _ = rmdir(dir.path)
+        throw error
+      }
+      files.created.append(target)
+      p.url = target
+      p.source = .cloud
+      p.cloudAccount = owner
+      let verified = try inspect(p)
+      guard verified.revision == digest(bytes) else { throw DrawingError.changed }
+      try record(verified, "Moved to iCloud")
+    }
+    return p
+  }
+
   public func assign(_ project: String, _ label: String, _ add: Bool) throws {
     let observed = Membership.active(try db.rows("memberships", Membership.self)).filter {
       $0.project == project && $0.label == label
@@ -434,7 +591,7 @@ public actor Library {
     guard observed.isEmpty == add else { return }
     let m = Membership(project: project, label: label, removes: Set(observed.map(\.id)))
     if let a = try db.rows("labels", CollectionLabel.self, id: label).first?.cloudAccount {
-      guard try lookup(project).cloudAccount == a else { throw DrawingError.unavailable }
+      guard cloudReady, try lookup(project).cloudAccount == a else { throw DrawingError.unavailable }
       try enqueue(Change(id: m.id, account: a, link: m))
     }
     try db.put("memberships", m)

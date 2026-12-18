@@ -40,8 +40,8 @@ import UniformTypeIdentifiers
     }
   }
   var askDelete = ""
-  var cloud = false
   var cloudReady = false
+  var checkingCloud = false
   var queuedURLs = [URL]()
   var saving = false
   var saved = 0
@@ -60,7 +60,7 @@ import UniformTypeIdentifiers
       do {
         try await action(library)
         catalog = try await library.catalog()
-        if cloudReady { Task { try? await library.sync() } }
+        if cloudReady { Task { await syncCloud(library) } }
       } catch { self.error = error.localizedDescription }
     }
   }
@@ -108,6 +108,22 @@ import UniformTypeIdentifiers
         }
       #endif
       #if DEBUG
+        if review && args.contains("-ReviewAddCollection") {
+          try await lib.label(CollectionLabel(name: "Sketches"))
+          if args.contains("-ReviewCloud") {
+            await lib.prepareReviewCloud()
+            try await lib.label(CollectionLabel(name: "Roadmaps"), cloud: true)
+          }
+          catalog = try await lib.catalog()
+          action("Add to Collection", catalog.projects.first)
+        }
+        if review && args.contains("-ReviewNewCollection") {
+          action("New Collection")
+          title = "Sketches"
+        }
+        if review && args.contains("-ReviewMoveCollection"), let group = catalog.labels.first {
+          action("Move to iCloud", nil, group)
+        }
         if review && args.contains("-Styles") { panel = "Drawing Styles" }
         if review && args.contains("-JoinRoom") { panel = "Join Room" }
         if review && args.contains("-SignIn") { panel = "Sign In" }
@@ -120,21 +136,37 @@ import UniformTypeIdentifiers
       await sync()
     } catch { self.error = error.localizedDescription }
   }
-  func sync() async {
-    guard let library else { return }
-    #if !DEBUG
-      do {
-        try await library.sync()
-        cloudReady = FileManager.default.ubiquityIdentityToken != nil
-      } catch { cloudReady = false }
-    #else
-      if Bundle.main.object(forInfoDictionaryKey: "CloudEnabled") as? String == "YES" {
-        do {
-          try await library.sync()
-          cloudReady = FileManager.default.ubiquityIdentityToken != nil
-        } catch { cloudReady = false }
+  private func syncCloud(_ library: Library) async {
+    #if DEBUG
+      let args = ProcessInfo.processInfo.arguments
+      if args.contains("-Review") || args.contains("-UITestLibrary") {
+        if args.contains("-ReviewCloud") {
+          await library.prepareReviewCloud()
+          cloudReady = await library.cloudReady
+        }
+        return
       }
     #endif
+    guard Bundle.main.object(forInfoDictionaryKey: "CloudEnabled") as? String == "YES" else { return }
+    checkingCloud = true
+    defer { checkingCloud = false }
+    do {
+      try await library.connectCloud()
+      cloudReady = await library.cloudReady
+      try await library.syncChanges()
+    } catch {
+      // A failed fetch (including an empty development schema) doesn't disable Drive.
+      if (try? await library.pendingCount()) ?? 0 > 0 {
+        self.error = String(localized: "iCloud sync is pending. Use Refresh to try again.")
+      }
+    }
+    cloudReady = await library.cloudReady
+    if let updated = try? await library.catalog() { catalog = updated }
+  }
+
+  func sync() async {
+    guard let library else { return }
+    await syncCloud(library)
     do {
       try await library.refresh()
       catalog = try await library.catalog()
@@ -205,7 +237,6 @@ import UniformTypeIdentifiers
     title = l?.name ?? p?.name ?? ""
     picked = p
     label = l
-    cloud = l?.cloudAccount != nil
     panel = name
   }
   func create() {
@@ -279,7 +310,7 @@ import UniformTypeIdentifiers
     accessibleProjects.filter { p in
       guard (filter == "Trash") == (p.trashed != nil) else { return false }
       if p.roomID != nil && filter == "Private" { return false }
-      let names = catalog.labels.filter { catalog.contains(p.id, in: $0.id) }.map(\.name)
+      let names = catalog.collections(for: p.id).map(\.name)
       guard
         query.isEmpty
           || ([p.name, p.search] + names).joined(separator: " ").localizedCaseInsensitiveContains(
@@ -302,6 +333,7 @@ public struct Workspace: View {
   @Environment(\.openWindow) var openWindow
   @AppStorage("welcomed") var welcomed = false
   @State var focus = false
+  @State private var roomRefresh = 0
   @State var shareURL: URL?
   private let requested: String?
   public init(project: String? = nil) { requested = project }
@@ -360,6 +392,10 @@ public struct Workspace: View {
         m.live?.stageChanges()
         m.run("Saving") { _ in try await m.save() }
       }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .NSUbiquityIdentityDidChange)) { _ in
+      m.cloudReady = false
+      Task { await m.sync() }
     }
     .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { event in
       if let url = event.webpageURL { m.receive([url], as: "Join Room") }
@@ -427,7 +463,7 @@ public struct Workspace: View {
     .sensoryFeedback(.selection, trigger: m.editor != nil)
     .sensoryFeedback(.selection, trigger: m.filter)
     .sensoryFeedback(.selection, trigger: m.panel) { _, panel in
-      panel == "Sign In" || panel == "Join Room" || panel == "Live Room"
+      ["Sign In", "Join Room", "Live Room", "New Collection", "Rename Collection", "Move to iCloud"].contains(panel)
     }
   }
   func confirm() {
@@ -456,7 +492,7 @@ public struct Workspace: View {
         TabView(selection: $model.tab) {
           Tab("Projects", systemImage: "square.grid.2x2", value: 0) { NavigationStack { content } }
           Tab("Collections", systemImage: "folder", value: 1) {
-            NavigationStack { sidebar.navigationTitle("Collections") }
+            NavigationStack { sidebar }
           }
           Tab("Activity", systemImage: "clock", value: 2) {
             NavigationStack { activity.navigationTitle("Recent Activity") }
@@ -471,21 +507,22 @@ public struct Workspace: View {
   }
   var split: some View {
     NavigationSplitView {
-      sidebar.navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 290)
+      sidebar.navigationSplitViewColumnWidth(min: 216, ideal: 244, max: 320)
     } detail: {
       content
     }
   }
   var sidebar: some View {
     #if os(macOS)
-      sidebarList.safeAreaBar(edge: .bottom, spacing: 0) {
+      ProjectSidebar(model: m).safeAreaBar(edge: .bottom, spacing: 0) {
         AccountSection { m.panel = "Sign In" }
           .padding(.horizontal, 16).padding(.vertical, 10)
           .overlay(alignment: .top) { Divider().padding(.horizontal, 12) }
       }
     #else
       VStack(spacing: 0) {
-        sidebarList
+        ProjectSidebar(model: m)
+          .navigationTitle(UIDevice.current.userInterfaceIdiom == .phone ? "Collections" : "FlowcyDraw")
         AccountSection { m.panel = "Sign In" }
           .padding(.horizontal, 16).padding(.vertical, 8)
           .glassEffect(.regular.interactive())
@@ -494,147 +531,81 @@ public struct Workspace: View {
       .background(UIDevice.current.userInterfaceIdiom == .phone ? Color(uiColor: .systemGroupedBackground) : .clear)
     #endif
   }
-  private var sidebarList: some View {
-    List {
-      Section {
-        Label("FlowcyDraw", systemImage: "scribble.variable").font(.title2.bold()).foregroundStyle(
-          .blue
-        ).padding(.vertical, 12)
-        Button {
-          m.create()
-        } label: {
-          Text("Start Drawing").lineLimit(1).minimumScaleFactor(0.85).frame(maxWidth: .infinity)
-        }.buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut("n")
-        Button {
-          m.picker = "Open Drawing"
-        } label: {
-          Label("Open Drawing", systemImage: "doc")
-        }.keyboardShortcut("o")
-        Button {
-          m.picker = "Add Folder"
-        } label: {
-          Label("Add Folder", systemImage: "folder.badge.plus")
-        }
-        Button {
-          m.action("Join Room")
-        } label: {
-          Label("Join Room", systemImage: "person.2")
-        }
+  private var sharedDrawings: some View {
+    let rooms = m.accessibleProjects.reduce(into: [String: Project]()) { rooms, project in
+      if let id = project.roomID, project.trashed == nil, rooms[id] == nil {
+        rooms[id] = project
       }
-      Section("Library") {
-        ForEach(
-          ["Projects", "All Projects", "Private", "Shared", "Recent Activity", "Trash"], id: \.self
-        ) { name in
-          let icon = [
-            "Projects": "square.grid.2x2", "All Projects": "square.stack", "Private": "lock",
-            "Shared": "person.2", "Recent Activity": "clock", "Trash": "trash",
-          ][name]!
-          nav(name, icon, name)
-        }
-      }
-      Section {
-        ForEach(m.catalog.labels) { l in
-          nav(l.name, l.cloudAccount == nil ? "folder" : "icloud", l.id)
-            .contextMenu {
-              Button("Rename") { m.action("Rename Collection", nil, l) }
-              Divider()
-              Button("Delete Collection", role: .destructive) {
-                m.label = l
-                m.askDelete = "Delete Collection"
-              }
-            }.dropDestination(for: String.self) { items, _ in
-              m.run("Adding") { lib in
-                for id in items where m.catalog.projects.contains(where: { $0.id == id }) {
-                  try await lib.assign(id, l.id, true)
-                }
-              }
-              return true
-            }
-        }
-        Button {
-          m.action("New Collection")
-        } label: {
-          Label("New Collection", systemImage: "plus")
-        }
-      } header: {
-        Text("Collections")
-      }
-      Button("Replay Welcome") { m.panel = "Welcome" }
     }
-    .listStyle(.sidebar)
-    .buttonStyle(.plain)
+    return RoomLibrary(
+      offline: rooms.map { ($0.key, $0.value.name, $0.value.modified) }, query: m.query,
+      preview: { id in rooms[id].map { Thumbnail(project: $0) } },
+      join: { m.action("Join Room") },
+      open: { m.join("room-" + $0) }
+    )
+    .id(roomRefresh)
+    .background { Dots() }
   }
-  func nav(_ title: String, _ icon: String, _ id: String) -> some View {
-    Button {
-      m.filter = id
-      m.query = ""
-      m.tab = 0
-    } label: {
-      Label(m.catalog.labels.contains(where: { $0.id == id }) ? title : NSLocalizedString(title, comment: ""), systemImage: icon).frame(maxWidth: .infinity, alignment: .leading).padding(
-        .vertical, 5
-      ).contentShape(Rectangle())
-    }
-    .listRowBackground(m.filter == id ? Color.purple.opacity(0.14) : Color.clear)
-  }
+
   var content: some View {
     @Bindable var model = m
     let title = m.catalog.labels.first { $0.id == m.filter }?.name ?? NSLocalizedString(m.filter, comment: "")
     return GeometryReader { g in
-      HStack(spacing: 0) {
-        if m.filter == "Shared" {
-          RoomLibrary(offline: m.accessibleProjects.compactMap { p in
-            p.trashed == nil ? p.roomID.map { ($0, p.name) } : nil
-          }, query: m.query) { room in m.join("room-" + room) }
-        } else if m.filter == "Recent Activity" {
-          activity
-        } else {
-          ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-              if m.filter == "Projects" && m.query.isEmpty {
-                let edited = m.projects.filter { $0.edited != nil }.sorted {
-                  $0.edited! > $1.edited!
-                }
-                let visits = m.projects.filter { $0.opened != nil }.sorted {
-                  $0.opened! > $1.opened!
-                }
-                if !edited.isEmpty {
-                  section(String(localized: "Recently Modified by You"), Array(edited.prefix(6)), true)
-                }
-                if !visits.isEmpty {
-                  section(String(localized: "Recently Visited by You"), Array(visits.prefix(6)), true)
-                }
+      if m.filter == "Shared" {
+        sharedDrawings
+      } else if m.filter == "Recent Activity" {
+        activity
+      } else {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 24) {
+            if m.filter == "Projects" && m.query.isEmpty {
+              let edited = m.projects.filter { $0.edited != nil }.sorted {
+                $0.edited! > $1.edited!
               }
-              if !m.projects.isEmpty {
-                section(m.filter == "Projects" ? String(localized: "All Projects") : title, m.projects, false)
-              } else {
-                empty.padding(.top, max(20, g.size.height * 0.14)).frame(maxWidth: .infinity)
+              let visits = m.projects.filter { $0.opened != nil }.sorted {
+                $0.opened! > $1.opened!
               }
-            }.padding(g.size.width < 600 ? 16 : 28)
-          }.background { Dots() }
-          if g.size.width > 1000 {
-            Divider()
-            activity.frame(width: 250)
-          }
-        }
+              if !edited.isEmpty {
+                section(String(localized: "Recently Modified by You"), Array(edited.prefix(6)), true)
+              }
+              if !visits.isEmpty {
+                section(String(localized: "Recently Visited by You"), Array(visits.prefix(6)), true)
+              }
+            }
+            if !m.projects.isEmpty {
+              section(m.filter == "Projects" ? String(localized: "All Projects") : title, m.projects, false)
+            } else {
+              empty.padding(.top, max(20, g.size.height * 0.14)).frame(maxWidth: .infinity)
+            }
+          }.padding(g.size.width < 600 ? 16 : 28)
+        }.background { Dots() }
       }
     }
     .navigationTitle(title)
     .background { Button("Find") { focus = true }.keyboardShortcut("f").hidden() }
-    .searchable(text: $model.query, isPresented: $focus, prompt: "Search drawings and collections")
+    .searchable(
+      text: $model.query, isPresented: $focus,
+      prompt: m.filter == "Shared" ? Text("Search shared drawings") : Text("Search drawings and collections"))
     .toolbar {
-      Button {
-        focus = true
-      } label: {
-        Label("Open Quickly", systemImage: "magnifyingglass")
-      }.keyboardShortcut("o", modifiers: [.command, .shift])
-      if m.multi {
+      if m.filter != "Shared" {
+        Button {
+          focus = true
+        } label: {
+          Label("Open Quickly", systemImage: "magnifyingglass")
+        }.keyboardShortcut("o", modifiers: [.command, .shift])
+      }
+      if m.multi && m.filter != "Shared" {
         Button("Add (\(m.selected.count))") { m.action("Add to Collection") }.disabled(
           m.selected.isEmpty)
       }
       Menu {
-        Button(LocalizedStringKey(m.multi ? "Done Selecting" : "Select Drawings")) {
-          m.multi.toggle()
-          m.selected = []
+        if m.filter == "Shared" {
+          Button("Open Quickly") { focus = true }.keyboardShortcut("o", modifiers: [.command, .shift])
+        } else {
+          Button(LocalizedStringKey(m.multi ? "Done Selecting" : "Select Drawings")) {
+            m.multi.toggle()
+            m.selected = []
+          }
         }
         Divider()
         Button("Open Drawing") { m.picker = "Open Drawing" }
@@ -646,9 +617,15 @@ public struct Workspace: View {
         Divider()
         Button("Join Room") { m.action("Join Room") }
         Button("New Collection") { m.action("New Collection") }
+        if let label = m.catalog.labels.first(where: { $0.id == m.filter }), label.cloudAccount == nil {
+          Button("Move to iCloud") { m.action("Move to iCloud", nil, label) }
+        }
         Divider()
         Button("Drawing Styles") { m.panel = "Drawing Styles" }
-        Button("Refresh") { Task { await m.sync() } }
+        Button("Refresh") {
+          if m.filter == "Shared" { roomRefresh += 1 }
+          Task { await m.sync() }
+        }
         Button("Replay Welcome") { m.panel = "Welcome" }
       } label: {
         Label("More", systemImage: "ellipsis.circle")
@@ -718,7 +695,13 @@ public struct Workspace: View {
         Thumbnail(project: p).aspectRatio(1.67, contentMode: .fit).clipShape(
           RoundedRectangle(cornerRadius: 11)
         ).overlay(RoundedRectangle(cornerRadius: 11).stroke(.gray.opacity(0.18)))
-        Text(p.name).font(.headline).lineLimit(1).padding(.top, 4)
+        Text(verbatim: p.name).font(.headline).lineLimit(1)
+          .padding(.trailing, 36)
+          .alignmentGuide(.drawingTitle) { $0[VerticalAlignment.center] }
+          .padding(.top, 4)
+        if !m.catalog.labels.isEmpty {
+          CardCollections(collections: m.catalog.collections(for: p.id), current: m.filter)
+        }
         HStack(spacing: 4) {
           Image(
             systemName: p.roomID != nil ? "person.2" : p.source == .cloud
@@ -731,12 +714,12 @@ public struct Workspace: View {
         RoundedRectangle(cornerRadius: 16).stroke(
           m.selected.contains(p.id) ? Color.purple : Color.gray.opacity(0.18), lineWidth: 1.3))
     }.buttonStyle(.plain).contextMenu { actions(p) }.draggable(p.id)
-      .overlay(alignment: .bottomTrailing) {
+      .overlay(alignment: Alignment(horizontal: .trailing, vertical: .drawingTitle)) {
         Menu {
           actions(p)
         } label: {
           Image(systemName: "ellipsis").padding(6).background(.regularMaterial, in: Circle())
-        }.menuStyle(.borderlessButton).fixedSize().padding(.bottom, 29).padding(.trailing, 7)
+        }.menuStyle(.borderlessButton).fixedSize().padding(.trailing, 7)
       }
   }
   @ViewBuilder func actions(_ p: Project) -> some View {
@@ -840,6 +823,44 @@ struct Dots: View {
     }.background(.gray.opacity(0.025))
   }
 }
+private extension VerticalAlignment {
+  enum DrawingTitle: AlignmentID {
+    static func defaultValue(in context: ViewDimensions) -> CGFloat { context[VerticalAlignment.center] }
+  }
+  static let drawingTitle = VerticalAlignment(DrawingTitle.self)
+}
+
+private struct CardCollections: View {
+  let collections: [CollectionLabel]
+  let current: String
+
+  var body: some View {
+    HStack(spacing: 5) {
+      if let first = collections.first(where: { $0.id == current }) ?? collections.first {
+        let names = collections.map(\.name).formatted(.list(type: .and, width: .narrow))
+        Image(systemName: first.cloudAccount == nil ? "folder.fill" : "icloud.fill")
+          .foregroundStyle(.indigo).accessibilityHidden(true)
+        ViewThatFits(in: .horizontal) {
+          Text(verbatim: names).fixedSize(horizontal: true, vertical: false)
+          HStack(spacing: 4) {
+            Text(verbatim: first.name)
+            if collections.count > 1 {
+              Text(verbatim: "+\(collections.count - 1)").foregroundStyle(.secondary).fixedSize()
+            }
+          }
+        }
+        .accessibilityLabel(Text(verbatim: names))
+        .help(Text(verbatim: names))
+      } else {
+        Image(systemName: "folder").accessibilityHidden(true)
+        Text("Unfiled")
+      }
+    }
+    .font(.caption.weight(.medium)).lineLimit(1)
+    .foregroundStyle(collections.isEmpty ? Color.secondary : Color.primary)
+  }
+}
+
 struct Thumbnail: View {
   let project: Project
   @Environment(\.colorScheme) var scheme

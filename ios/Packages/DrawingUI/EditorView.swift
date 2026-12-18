@@ -216,9 +216,6 @@ extension Workspace {
           .help("Agent")
           .accessibilityAddTraits(m.agent ? .isSelected : [])
           if let live = m.live {
-            #if os(macOS)
-              RoomAvatars(live)
-            #endif
             Menu {
               RoomActions(live)
               ShareLink(item: p.url) { Label("Share Drawing File", systemImage: "doc") }
@@ -270,6 +267,10 @@ extension Workspace {
             else if m.panel == "Room Access" { m.startSharing() }
           }
       }
+    } else if m.panel == "Add to Collection" {
+      AddToCollectionSheet(model: m)
+    } else if ["New Collection", "Rename Collection", "Move to iCloud"].contains(m.panel) {
+      CollectionSheet(model: m)
     } else if m.panel == "Welcome" {
       Welcome { draw in
         welcomed = true
@@ -280,42 +281,15 @@ extension Workspace {
       NavigationStack {
         VStack(spacing: 18) {
           switch m.panel {
-          case "Rename Drawing", "New Collection", "Rename Collection":
+          case "Rename Drawing":
             TextField("Name", text: $model.title).textFieldStyle(.roundedBorder)
-            if m.panel == "New Collection" {
-              Toggle("Sync with iCloud", isOn: $model.cloud).disabled(!m.cloudReady)
-            }
             Button("Save") {
+              guard let drawing = m.picked else { return }
               let name = m.title
-              let mode = m.panel
               m.panel = ""
-              m.run("Saving") { lib in
-                if mode == "Rename Drawing", let p = m.picked {
-                  try await lib.rename(p.id, to: name)
-                } else {
-                  var l = m.label ?? CollectionLabel(name: name)
-                  l.name = name
-                  try await lib.label(l, cloud: m.cloud)
-                }
-              }
+              m.run("Saving") { lib in try await lib.rename(drawing.id, to: name) }
             }.buttonStyle(.borderedProminent).disabled(
               m.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-          case "Add to Collection":
-            ForEach(m.catalog.labels) { label in
-              let on = m.picked.map { m.catalog.contains($0.id, in: label.id) } ?? false
-              Button {
-                let ids = m.picked.map { Set([$0.id]) } ?? m.selected
-                m.panel = ""
-                m.run("Updating") { lib in
-                  for id in ids { try await lib.assign(id, label.id, !on) }
-                  m.multi = false
-                  m.selected = []
-                }
-              } label: {
-                Label(label.name, systemImage: on ? "checkmark.circle.fill" : "folder")
-              }
-            }
-            Button("New Collection") { m.action("New Collection") }
           case "Import from Excalidraw":
             Text(
               "In excalidraw.com, open the main menu and choose Save to disk. Choose the saved .excalidraw file here to import an independent copy."

@@ -115,7 +115,7 @@
     }
     var notice: String? {
       guard Self.supported else {
-        return String(localized: "Use FlowcyDraw Agents for local clients.")
+        return String(localized: "Local agents are unavailable in this build.")
       }
       if (loading && current == nil) || !manager.hasLoaded {
         return String(localized: "Checking local agents…")
@@ -357,9 +357,7 @@
         ContentUnavailableView {
           Label("Local agents", systemImage: "terminal")
         } description: {
-          Text(
-            "Open the FlowcyDraw Agents Mac app to install and run Codex, Claude Code or ACP clients. This edition runs in the App Sandbox."
-          )
+          Text("Local agents are unavailable in this build.")
         } actions: {
           if !embedded { Button("Done") { dismiss() } }
         }

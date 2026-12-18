@@ -79,7 +79,22 @@ extension Editor {
     editText(target: target, at: point)
   }
 
-  private func editText(target: Element?, at point: CGPoint) {
+  func editText(in box: CGRect) {
+    editText(target: nil, at: box.origin, width: box.width)
+  }
+
+  func setAutoWidth(_ enabled: Bool) {
+    let ids = selected
+    change { scene in
+      scene.resize(ids) { label in
+        guard label.standaloneText else { return }
+        label.raw["autoResize"] = .flag(enabled)
+        label.setContent(label.s("originalText", label.s("text")))
+      }
+    }
+  }
+
+  private func editText(target: Element?, at point: CGPoint, width: Double? = nil) {
     guard !readOnly, !interacting, target?.locked != true else { return }
     let items = scene.layout.elements
     var label: Element?
@@ -127,6 +142,13 @@ extension Editor {
         }
         draft.origin = CGPoint(
           x: center.x - draft.localBounds.midX, y: center.y - draft.localBounds.midY)
+      } else {
+        draft.raw["verticalAlign"] = .string("top")
+        draft.raw["height"] = .number(draft.n("fontSize", 20) * draft.n("lineHeight", 1.25))
+        if let width {
+          draft.raw["width"] = .number(width)
+          draft.raw["autoResize"] = .flag(false)
+        }
       }
     }
     selected = []
@@ -170,19 +192,48 @@ extension Editor {
         scene.elements[parent].touch()
       }
     }
+    if !empty && label.standaloneText { selected = [label.id] }
   }
 }
 
 extension Element {
+  // Core Text reports UTF-16 offsets. Keep hard breaks (including empty lines)
+  // separate so soft breaks can be discarded on the next resize or edit.
+  func displayLines(_ value: String, font: CTFont) -> [String] {
+    let paragraphs = value.components(separatedBy: "\n")
+    guard raw["autoResize"] == .flag(false) else { return paragraphs }
+    let width = max(1, n("width"))
+    return paragraphs.flatMap { paragraph -> [String] in
+      guard !paragraph.isEmpty else { return [""] }
+      let string = paragraph as NSString
+      let typesetter = CTTypesetterCreateWithAttributedString(NSAttributedString(
+        string: paragraph, attributes: [.init(kCTFontAttributeName as String): font]))
+      var lines = [String]()
+      var start = 0
+      while start < string.length {
+        let count = CTTypesetterSuggestLineBreak(typesetter, start, width)
+        let last = start + max(1, count) - 1
+        let end = NSMaxRange(string.rangeOfComposedCharacterSequence(at: last))
+        var line = string.substring(with: NSRange(location: start, length: end - start))
+        if end < string.length {
+          while line.last == " " { line.removeLast() }
+        }
+        lines.append(line)
+        start = end
+      }
+      return lines
+    }
+  }
+
   mutating func setContent(_ value: String) {
     let size = max(1, n("fontSize", 20))
-    let lines = value.components(separatedBy: "\n")
+    _ = Ink.registerFonts
+    let font = CTFontCreateWithName(Ink.family(self) as CFString, size, nil)
+    let lines = displayLines(value, font: font)
     let height = size * n("lineHeight", 1.25) * Double(lines.count)
     if s("verticalAlign") == "middle" { origin.y += (n("height") - height) / 2 }
     if s("verticalAlign") == "bottom" { origin.y += n("height") - height }
     if raw["autoResize"] != .flag(false) {
-      _ = Ink.registerFonts
-      let font = CTFontCreateWithName(Ink.family(self) as CFString, size, nil)
       let width = max(
         1,
         lines.map { line in
@@ -196,7 +247,7 @@ extension Element {
       raw["width"] = .number(width)
     }
     raw["height"] = .number(height)
-    raw["text"] = .string(value)
+    raw["text"] = .string(lines.joined(separator: "\n"))
     raw["originalText"] = .string(value)
   }
 }
@@ -211,19 +262,26 @@ struct LabelEditor: View {
   var body: some View {
     GeometryReader { proxy in
       let size = proxy.size
-      let font = min(72, max(16, label.n("fontSize", 20) * editor.zoom))
+      let fixed = label.raw["autoResize"] == .flag(false)
+      let available = max(1, size.width - 44)
+      let scale = fixed ? min(editor.zoom, available / max(1, label.n("width"))) : editor.zoom
+      let font = max(fixed ? 1 : 16, min(72, label.n("fontSize", 20) * scale))
       let alignment: TextAlignment =
         label.s("textAlign") == "center"
         ? .center
         : label.s("textAlign") == "right" ? .trailing : .leading
-      let width = min(max(0, size.width - 24), max(240, label.n("width") * editor.zoom + 32))
-      let lines = editor.text.components(separatedBy: "\n").count
-      let height = min(max(44, size.height - 90), max(48, font * 1.4 * Double(lines) + 20))
+      // The native text view adds 5 points of line padding inside each edge.
+      let contentWidth = fixed ? label.n("width") * scale : min(available, max(220, label.n("width") * scale))
+      let width = contentWidth + 20
+      let lines = label.displayLines(editor.text, font: CTFontCreateWithName(
+        Ink.family(label) as CFString, label.n("fontSize", 20), nil)).count
+      let height = min(max(44, size.height - 90), max(48, font * 1.4 * Double(lines) + 28))
       let shift = (width - label.n("width") * editor.zoom) / 2 - 10
       let x =
         editor.offset.x + label.bounds.midX * editor.zoom
         + (alignment == .center ? 0 : alignment == .leading ? shift : -shift)
-      let y = editor.offset.y + label.bounds.midY * editor.zoom
+      let y = editor.offset.y + (label.s("verticalAlign") == "top"
+        ? label.bounds.minY * editor.zoom + height / 2 - 13 : label.bounds.midY * editor.zoom)
       Color.clear.contentShape(Rectangle()).onTapGesture { editor.finishText() }
       TextEditor(text: $editor.text, selection: $selection)
         .accessibilityLabel("Label")

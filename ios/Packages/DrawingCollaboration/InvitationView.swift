@@ -65,31 +65,6 @@ struct InvitationLink: View {
   }
 }
 
-#if os(macOS)
-  public struct RoomAvatars: View {
-    let live: RoomSession
-    public init(_ live: RoomSession) { self.live = live }
-
-    public var body: some View {
-      let members = live.participants
-      HStack(spacing: -4) {
-        ForEach(members.prefix(4)) { member in
-          Text(verbatim: member.displayName.prefix(1).uppercased())
-            .frame(width: 26, height: 26)
-            .background(Color(cgColor: Ink.color(member.color)), in: Circle())
-            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
-            .help(member.displayName).accessibilityLabel(Text(verbatim: member.displayName))
-        }
-        if members.count > 4 {
-          Text("+\(members.count - 4)").frame(minWidth: 26, minHeight: 26)
-            .background(.gray, in: Circle())
-            .help(members.dropFirst(4).map(\.displayName).joined(separator: ", "))
-        }
-      }.font(.caption.bold()).foregroundStyle(.white).fixedSize()
-    }
-  }
-#endif
-
 public struct RoomActions: View {
   let live: RoomSession
   public init(_ live: RoomSession) { self.live = live }

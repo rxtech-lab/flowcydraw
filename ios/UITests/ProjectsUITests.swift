@@ -349,6 +349,102 @@ extension ProjectsUITests {
     capture("Invite")
   }
 
+  func testAddToCollection() {
+    let app = XCUIApplication()
+    let pad = UIDevice.current.userInterfaceIdiom == .pad
+    if pad { XCUIDevice.shared.orientation = .landscapeLeft }
+    defer { if pad { XCUIDevice.shared.orientation = .portrait } }
+    app.launchArguments = [
+      "-AppleLanguages", "(en)", "-Review", "-ReviewCloud", "-ReviewAddCollection",
+    ]
+    app.launch()
+    let current = app.buttons["collection-option-Product design"]
+    let sketches = app.buttons["collection-option-Sketches"]
+    let save = app.buttons["picker-save"]
+    XCTAssertTrue(current.waitForExistence(timeout: 12))
+    XCTAssertTrue(current.isSelected)
+    XCTAssertFalse(save.isEnabled)
+    sketches.tap()
+    XCTAssertTrue(sketches.isSelected)
+    XCTAssertTrue(save.isEnabled)
+    let new = app.buttons["picker-new"]
+    new.tap()
+    let name = app.textFields["collection-name"]
+    XCTAssertTrue(name.waitForExistence(timeout: 4))
+    app.buttons["Cancel"].firstMatch.tap()
+    XCTAssertTrue(sketches.waitForExistence(timeout: 4))
+    XCTAssertTrue(sketches.isSelected)
+    app.buttons["collection-option-Roadmaps"].tap()
+    XCTAssertTrue(app.staticTexts["Local drawings will move to iCloud Drive. External files will be copied."].waitForExistence(timeout: 3))
+    save.tap()
+    XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+    if !pad { app.tabBars.buttons["Collections"].tap() }
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Roadmaps'")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertTrue(row.label.contains("1"), row.label)
+  }
+
+  func testCollectionSidebar() throws {
+    let app = XCUIApplication()
+    let pad = UIDevice.current.userInterfaceIdiom == .pad
+    if pad { XCUIDevice.shared.orientation = .landscapeLeft }
+    defer { if pad { XCUIDevice.shared.orientation = .portrait } }
+    app.launchArguments = ["-AppleLanguages", "(en)", "-Review", "-ReviewCloud"]
+    app.launch()
+    if !pad {
+      let tab = app.tabBars.buttons["Collections"]
+      XCTAssertTrue(tab.waitForExistence(timeout: 12))
+      tab.tap()
+    }
+
+    func capture(_ name: String) {
+      let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+      shot.name = (pad ? "iPad" : "iPhone") + name
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+    let new = app.buttons["new-collection"].firstMatch
+    XCTAssertTrue(new.waitForExistence(timeout: 10))
+    if !new.isHittable { app.buttons["Join Room"].firstMatch.swipeUp() }
+    capture("Sidebar")
+    new.tap()
+    let field = app.textFields["collection-name"]
+    let save = app.buttons["collection-save"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    XCTAssertFalse(save.isEnabled)
+    field.typeText("   ")
+    XCTAssertFalse(save.isEnabled)
+    app.buttons["Cancel"].firstMatch.tap()
+    XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+    new.tap()
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.typeText("Sketches")
+    XCTAssertTrue(save.isEnabled)
+    let sync = app.switches["collection-sync"].firstMatch
+    XCTAssertTrue(sync.waitForExistence(timeout: 5))
+    XCTAssertTrue(sync.isEnabled)
+    sync.tap()
+    capture("NewCollection")
+    sync.tap()
+    save.tap()
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sketches'")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 6))
+    row.tap()
+    XCTAssertTrue(app.navigationBars["Sketches"].waitForExistence(timeout: 5))
+    let more = app.buttons["More"].firstMatch
+    more.tap()
+    let move = app.buttons["Move to iCloud"].firstMatch
+    XCTAssertTrue(move.waitForExistence(timeout: 5))
+    move.tap()
+    XCTAssertTrue(save.waitForExistence(timeout: 5))
+    XCTAssertTrue(save.isEnabled)
+    save.tap()
+    XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+    more.tap()
+    XCTAssertTrue(app.buttons["Refresh"].waitForExistence(timeout: 5))
+    XCTAssertFalse(move.exists)
+  }
+
   func testAccountAndJoinRoom() throws {
     let app = XCUIApplication()
     let pad = UIDevice.current.userInterfaceIdiom == .pad

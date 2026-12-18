@@ -30,7 +30,16 @@ struct PropertyControls: View {
         editor.fill = hex
         editor.update { $0.raw["backgroundColor"] = .string(hex) }
       }
-      widths(selection.common(default: editor.width) { $0.n("strokeWidth", 2) })
+      if selection.count == 1, let label = selection.first, label.standaloneText {
+        Toggle("Auto width", isOn: Binding(
+          get: { label.raw["autoResize"] != .flag(false) },
+          set: { editor.setAutoWidth($0) }
+        ))
+        .toggleStyle(.switch)
+        .sensoryFeedback(.selection, trigger: label.raw["autoResize"])
+      } else {
+        widths(selection.common(default: editor.width) { $0.n("strokeWidth", 2) })
+      }
       Divider()
       #if os(macOS)
         HStack {

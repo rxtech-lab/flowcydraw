@@ -72,6 +72,7 @@ import Testing
   #expect(config.uiSchemaURL(flow: .signin)?.host == "auth.rxlab.app")
   #expect(config.userInfoURL?.host == "auth.rxlab.app")
   #expect(config.passkeyChallengeURL?.host == "auth.rxlab.app")
+  #expect(config.passkeyRelyingPartyIdentifier == "rxlab.app")
   #expect(Account.apiURL(for: "agent/usage").absoluteString == "https://www.flowcy.dev/api/v1/agent/usage")
   for route in ["agent/models", "agent/chat", "rooms", "events"] {
     #expect(Account.apiURL(for: route) == Account.web.appending(path: "api/" + route))

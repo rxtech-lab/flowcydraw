@@ -129,6 +129,10 @@ import Testing
     #expect(line.kind == pen.rawValue)
     #expect(line.raw["startBinding"]?.fields["elementId"]?.text == a.id)
     #expect(line.raw["endBinding"]?.fields["elementId"]?.text == b.id)
+    for key in ["startBinding", "endBinding"] {
+      let gap = try #require(line.raw[key]?.fields["gap"]?.num)
+      #expect(abs(gap - 4) < 0.1)
+    }
     editor.change { $0.move([b.id], by: .init(x: 30, y: 10)) }
     #expect(editor.scene.elements.last?.endpoints == [ends[0], CGPoint(x: 275, y: 60)])
     editor.undo()
