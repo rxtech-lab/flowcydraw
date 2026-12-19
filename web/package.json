@@ -3,10 +3,10 @@
   "private": true,
   "scripts": {
     "predev": "go mod download",
-    "dev": "next dev",
+    "dev": "node --env-file-if-exists=../.env node_modules/next/dist/bin/next dev",
     "prebuild": "go mod download",
-    "build": "next build",
-    "start": "next start",
+    "build": "node --env-file-if-exists=../.env node_modules/next/dist/bin/next build",
+    "start": "node --env-file-if-exists=../.env node_modules/next/dist/bin/next start",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "postinstall": "node scripts/fonts.mjs"

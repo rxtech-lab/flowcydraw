@@ -43,11 +43,11 @@ The version 1 file is a UTF-8 JSON object limited to 16 KiB. A name has 1–48 U
 
 ## Run the web app and API
 
-Use Node 22 and Go 1.26.3. From the repository root run
+Move any existing `web/.env` to the repository root before setup. Use Node 22.19 or newer and Go 1.26.3. From the repository root run
 
 ```sh
-cd web
 test -f .env || cp .env.example .env
+cd web
 npm ci
 npm run dev
 ```
@@ -64,7 +64,7 @@ Select **Sign In** at the bottom of the sidebar. On iPhone, open **Collections**
 
 The Apple apps use RxAuthSwift’s native sign-in view. The web app uses OAuth with PKCE. They share the public client `client_1253bc874fa448c29090dfee3c5b6a9e` and require no OAuth client secret. Register `flowcydraw://signed-in`, `http://localhost:3000/api/callback` and `https://draw.flowcy.app/api/callback` for that client. For native passkeys, the [RxLab association file](https://rxlab.app/.well-known/apple-app-site-association) must list `T7GYB573Y6.app.flowcy.draw` (Mac and iOS) and `T7GYB573Y6.app.flowcy.draw.Clip` (App Clip) under `webcredentials.apps`.
 
-Set a random `SESSION_SECRET` of at least 32 bytes in the ignored `web/.env` for local web sessions and in deployment secrets on servers. Set `FLOWCY_BASE_URL` for Flowcy models. The API verifies native bearer tokens with the RxAuth public keys and checks the issuer, expiration, public client and OpenID scope. The web callback stores a separate encrypted session cookie.
+Set a random `SESSION_SECRET` of at least 32 bytes in the ignored repository-root `.env` for local web sessions and in deployment secrets on servers. Set `FLOWCY_BASE_URL` for Flowcy models. The API verifies native bearer tokens with the RxAuth public keys and checks the issuer, expiration, public client and OpenID scope. The web callback stores a separate encrypted session cookie.
 
 Open **Agent** and click the model beside Send to choose Foundation Models (on device) or Flowcy (account and usage in the inspector header). The app sends the prompt to the selected provider and inserts editable steps if the drawing has not changed.
 

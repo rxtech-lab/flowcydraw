@@ -34,7 +34,13 @@ On first push, [set the visibility of each new GHCR package to Public](https://d
 
 ### One-time local setup
 
-Create the `flowcydraw` namespace and provision `flowcydraw-config` locally for the migration Job and web Deployment. Configure the CI deployer in this namespace to apply the Job, Deployment, Service and Ingress and watch migration and rollout status. CI does not read or apply Kubernetes Secrets.
+With an administrator context on the target cluster, create the namespace and bind the existing `flowcy-github-release/github-deployer` service account to the release role.
+
+```sh
+kubectl apply -f deploy/kubernetes/bootstrap.yaml
+```
+
+Before releasing, provision the `flowcydraw-config` Secret in `flowcydraw` with the production `TURSO_DATABASE_URL` (libsql://), `TURSO_AUTH_TOKEN`, `NEXT_PUBLIC_APP_URL` (https://draw.flowcy.app) and a random `SESSION_SECRET` of at least 32 characters. The release role has no direct Secret permissions. Keep the bootstrap manifest outside the CI deployment step.
 
 With cert-manager and the nginx ingress controller installed, point `draw.flowcy.app` at the ingress controller and allow public HTTP traffic on port 80 for HTTP-01 validation. Apply the namespaced Let's Encrypt Issuer locally.
 
