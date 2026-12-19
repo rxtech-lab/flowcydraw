@@ -2,6 +2,12 @@
 
 [Editing diagram labels in Excalidraw and FlowcyDraw](text-editing.md) includes the interaction walkthrough, before and after screenshots, and regression checks.
 
+## Store signing check, 19 December 2026
+
+The [sandboxed Mac editor](screenshots/mac-sandbox-agent.png) opened a sample drawing with Foundation Models selected. All 91 Xcode tests passed. The Mac App Store package passed the [bundle and signature checks](../scripts/check-mac-store.py) after extraction. The exported iOS package contained a signed Quick Look extension with its own App Store profile for `app.flowcy.draw.thumbnails`. These were local exports. App Store Connect validation remains unverified.
+
+## Original verification
+
 Local run on 17 December 2026 with Xcode 27.2, Apple Swift 6.4.2, XcodeGen 2.45.4, Node 22.19.0 and Go 1.26.3. This is a prototype report. The physical iPad and signed iCloud demonstration remains open.
 
 ## Xcode project

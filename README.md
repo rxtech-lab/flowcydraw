@@ -6,15 +6,16 @@ Open [ios/FlowcyDraw.xcodeproj](ios/FlowcyDraw.xcodeproj) to run the native prot
 
 ## Run with Xcode
 
-Use a toolchain that supports Swift tools 6.3 and the macOS 26 and iOS 26 SDKs or newer. Xcode resolves the pinned dependencies when the project opens. The generated project and three application schemes are included.
+Use a toolchain that supports Swift tools 6.3 and the macOS 26 and iOS 26 SDKs or newer. Xcode resolves the pinned dependencies when the project opens. The generated project and four application schemes are included.
 
 | Scheme | Destination | What to run |
 |---|---|---|
-| FlowcyDrawMac | My Mac | Run for the desktop app. Test for the shared engine and storage tests. |
+| FlowcyDrawMac | My Mac | Run the sandboxed desktop app or archive it for the Mac App Store. Test for the shared engine and storage tests. |
+| FlowcyDrawDirect | My Mac | Run the Developer ID edition with local CLI agents and Sparkle. It runs outside App Sandbox. |
 | FlowcyDrawMobile | iPhone or iPad device or simulator | Run for the full mobile app. Test for drawing, restart and Agent layout. |
 | FlowcyDrawAppClip | iPhone or iPad | Build the invitation client separately. A real invitation requires signing, the associated domain and a registered Flowcy client. |
 
-FlowcyDrawMac and FlowcyDrawMobile embed Quick Look. The mobile target also embeds the App Clip. Xcode uses automatic signing with RxLab Limited (`T7GYB573Y6`). The full apps enable iCloud in Debug and Release. The editor API uses `http://localhost:3000` in Debug and `https://draw.flowcy.app` in Release. Both builds use `https://auth.rxlab.app` for sign-in, registration and token refresh. Device installs and iCloud builds require your team, profiles and matching service registrations. The bundle identifiers start with `app.flowcy.draw` and the provisional container is `iCloud.app.flowcy.draw`.
+Both Mac editions and FlowcyDrawMobile embed Quick Look (`app.flowcy.draw.thumbnails`). The mobile target also embeds the App Clip. Xcode uses automatic signing with RxLab Limited (`T7GYB573Y6`). The full apps enable iCloud in Debug and Release. The editor API uses `http://localhost:3000` in Debug and `https://draw.flowcy.app` in Release. Both builds use `https://auth.rxlab.app` for sign-in, registration and token refresh. Device installs and iCloud builds require your team, profiles and matching service registrations. The bundle identifiers start with `app.flowcy.draw` and the provisional container is `iCloud.app.flowcy.draw`.
 
 After skipping or completing the welcome, select **Add Folder** and choose [the three sample drawings](shared/fixtures/drawings). Opening a file in place can save subsequent edits to the source. Use **Import as Copy** to leave it independent. The Projects index, recent visits, labels and activity stay outside the drawing JSON. For a temporary sample library you can set the Debug launch argument `-Review`. Add `-Canvas` and optionally `-Agent` or `-Share` to go directly to the corresponding view. Use `-Review -SignIn` or `-Review -JoinRoom` to inspect either sheet. Review mode uses an isolated library and keeps auth tokens in memory.
 
@@ -67,7 +68,7 @@ Set a random `SESSION_SECRET` of at least 32 bytes in the ignored `web/.env` for
 
 Open **Agent** and click the model beside Send to choose Foundation Models (on device) or Flowcy (account and usage in the inspector header). The app sends the prompt to the selected provider and inserts editable steps if the drawing has not changed.
 
-For **Local**, run **FlowcyDrawMac**. Open **Settings** or the inspector gear and choose **Catalog** to install Codex, Claude Code or an ACP client. **Installed** provides account management and update checks. Choose the agent and model in the composer. Reasoning and Fast mode appear when supported. Local clients run as your macOS user and can contact their own providers. Only install trusted clients. The app uses a separate cache directory for CLI requests. Clients that support MCP receive only the drawing tools for the current turn.
+For **Local**, run **FlowcyDrawDirect**. Open **Settings** or the inspector gear and choose **Catalog** to install Codex, Claude Code or an ACP client. **Installed** provides account management and update checks. Choose the agent and model in the composer. Reasoning and Fast mode appear when supported. Local clients run as your macOS user and can contact their own providers. Only install trusted clients. The app uses a separate cache directory for CLI requests. Clients that support MCP receive only the drawing tools for the current turn.
 
 The [drawing tool definitions](web/lib/agent/drawing-tools.json) supply both the web editor and the Swift package. Ask **Connect all** to chain unlocked shapes and free text from left to right, then top to bottom for ties. **Connect the selection** limits this to selected nodes. **Connect world to every hello** attaches a separate arrow to each matching destination. Repeating a connection skips existing arrows.
 
@@ -76,7 +77,8 @@ The [drawing tool definitions](web/lib/agent/drawing-tools.json) supply both the
 | Command | Result |
 |---|---|
 | `make setup` | Install dependencies, initialize the environment file if absent and regenerate the Xcode project |
-| `make mac`, `make ios`, `make ios-device` | Build the unsigned Debug Mac, Debug iOS Simulator or Release iOS device app and verify the bundled MotionSwift runtime, compiler and welcome artwork |
+| `make mac` | Build an ad hoc signed sandboxed Debug app without cloud sync. Verify its signature, sandbox permissions, category, Quick Look and offline welcome resources. |
+| `make ios`, `make ios-device` | Build the unsigned Debug iOS Simulator or Release iOS device app and verify the bundled MotionSwift runtime, compiler and welcome artwork |
 | `make clip` | Build the unsigned Release App Clip and check its size |
 | `make test` | Swift, TypeScript, browser library and Go race tests |
 | `make test-projects`, `make test-project-sync`, `make test-collaboration` | Focused suites for the library, metadata and rooms |
@@ -95,6 +97,6 @@ The [Kubernetes manifest](deploy/kubernetes/flowcydraw.yaml) expects a published
 
 Serve [the invitation association file](web/public/.well-known/apple-app-site-association) at `https://draw.flowcy.app/.well-known/apple-app-site-association`. Apply and verify the migration job before rolling out services. Production refuses the development SQLite fallback. Use the external host for the public URL. Route all traffic to the web service on port 3000 and disable buffering for the event stream at `/api/events`. The migration job runs `/draw/migrate` from the same image. Keep the session secret, database token and object store credentials server-side.
 
-Configure Developer ID, provisioning and a notary profile before using the Mac release workflow. Sparkle activates in Release with a valid public key and HTTPS feed. Check the [Sparkle sandbox configuration](https://sparkle-project.org/documentation/sandboxing/) and publish a signed appcast as part of release qualification. The Xcode Cloud scripts require a configured workflow, App Store Connect records, iCloud entitlements and the private CloudKit record type `DrawingChange` with a bytes field `payload`.
+Configure Developer ID, provisioning and a notary profile before using the Mac release workflow. Sparkle activates only in FlowcyDrawDirect Release with a valid public key and HTTPS feed. Publish a signed appcast as part of release qualification. The Xcode Cloud scripts require a configured workflow, App Store Connect records, iCloud entitlements and the private CloudKit record type `DrawingChange` with a bytes field `payload`.
 
 The repository contains a development prototype. Read the [outstanding checks](verification/README.md#remaining-work) before using real collaboration data or distributing a build. Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

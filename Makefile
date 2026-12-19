@@ -11,7 +11,8 @@ setup:
 generate:
 	cd ios && xcodegen generate
 mac:
-	$(APPLE) -scheme FlowcyDrawMac -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+	$(APPLE) -scheme FlowcyDrawMac -configuration Debug -destination 'platform=macOS' CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- CLOUD_ENABLED=NO FLOWCY_MAC_ENTITLEMENTS=FlowcyDraw/Local.entitlements build
+	./scripts/check-mac-store.py "$(BUILD_ROOT)/apple/Build/Products/Debug/FlowcyDraw.app"
 	./scripts/check-welcome.sh "$(BUILD_ROOT)/apple/Build/Products/Debug/FlowcyDraw.app"
 ios:
 	$(APPLE) -scheme FlowcyDrawMobile -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

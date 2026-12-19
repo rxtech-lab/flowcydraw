@@ -899,9 +899,15 @@ struct Thumbnail: View {
 public struct AgentSettings: View {
   public init() {}
   public var body: some View {
-    TabView {
-      Tab("Drawing Styles", systemImage: "paintpalette") { DrawingStyles(embedded: true) }
-      Tab("Agent Clients", systemImage: "terminal") { LocalAgentSettings(embedded: true) }
+    Group {
+      if LocalAgentSettings.isAvailable {
+        TabView {
+          Tab("Drawing Styles", systemImage: "paintpalette") { DrawingStyles(embedded: true) }
+          Tab("Agent Clients", systemImage: "terminal") { LocalAgentSettings(embedded: true) }
+        }
+      } else {
+        DrawingStyles(embedded: true)
+      }
     }.frame(width: 740, height: 610)
   }
 }

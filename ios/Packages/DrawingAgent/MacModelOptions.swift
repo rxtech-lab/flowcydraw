@@ -179,8 +179,10 @@
           if chat.source != .local {
             Button("Flowcy usage", systemImage: "person.crop.circle") { present(.usage) }
               .help("Flowcy usage")
-            Button("Manage local agents", systemImage: "gearshape") { present(.agents) }
-              .help("Manage local agents")
+            if LocalAgents.supported {
+              Button("Manage local agents", systemImage: "gearshape") { present(.agents) }
+                .help("Manage local agents")
+            }
           }
         }
         .labelStyle(.iconOnly).padding(.horizontal, 10).padding(.top, 6)
@@ -218,10 +220,10 @@
                   }
                 }
               }
-              if local.groups.isEmpty {
+              if LocalAgents.supported && local.groups.isEmpty {
                 divider
                 heading(String(localized: "Local agents"))
-                if LocalAgents.supported && (local.loading || !local.manager.hasLoaded) {
+                if local.loading || !local.manager.hasLoaded {
                   Text("Checking local agents…").foregroundStyle(.secondary).padding(.horizontal, 10)
                 } else {
                   Button("Manage local agents") { present(.agents) }
