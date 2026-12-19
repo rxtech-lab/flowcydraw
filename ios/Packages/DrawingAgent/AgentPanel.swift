@@ -91,12 +91,12 @@ public struct AgentPanel: View {
       .task {
         let args = ProcessInfo.processInfo.arguments
         guard args.contains("-Review") else { return }
-        if args.contains("-LocalAgent") { chat.source = .local }
+        if LocalAgents.supported && args.contains("-LocalAgent") { chat.source = .local }
         if args.contains("-AgentPicker") {
           try? await Task.sleep(for: .milliseconds(450))
           picker = true
         }
-        if args.contains("-AgentSettings") { chat.sheet = .agents }
+        if LocalAgents.supported && args.contains("-AgentSettings") { chat.sheet = .agents }
         if args.contains("-AgentTranscript") { chat.reviewTranscript() }
       }
     #endif
@@ -107,7 +107,7 @@ public struct AgentPanel: View {
     .task { chat.reason = await Task.detached { FoundationModelsClient.unavailableReason }.value }
     #if os(macOS)
       .onChange(of: picker, initial: true) { _, open in
-        if open { discoverClients = true }
+        if open && LocalAgents.supported { discoverClients = true }
       }
       .task(id: discoverClients || chat.source == .local ? chat.local.configuration : nil) {
         if discoverClients || chat.source == .local { await chat.local.prepare() }
@@ -165,7 +165,9 @@ public struct AgentPanel: View {
           PanelIconButton("New chat", systemImage: "square.and.pencil") { clear = true }
         }
         #if os(macOS)
-          PanelIconButton("Manage local agents", systemImage: "gearshape") { chat.sheet = .agents }
+          if LocalAgents.supported {
+            PanelIconButton("Manage local agents", systemImage: "gearshape") { chat.sheet = .agents }
+          }
         #endif
         PanelIconButton("Flowcy usage", systemImage: "person.crop.circle") { chat.sheet = .usage }
       }

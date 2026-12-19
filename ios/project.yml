@@ -95,6 +95,22 @@ targetTemplates:
             UTTypeDescription: Excalidraw Library
             UTTypeTagSpecification:
               public.filename-extension: [excalidrawlib]
+  Mac:
+    platform: macOS
+    sources:
+      - path: FlowcyDraw/FlowcyDrawMac.entitlements
+        buildPhase: none
+      - path: FlowcyDraw/Local.entitlements
+        buildPhase: none
+    settings:
+      base:
+        FLOWCY_MAC_ENTITLEMENTS: FlowcyDraw/FlowcyDrawMac.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(FLOWCY_MAC_ENTITLEMENTS)
+    dependencies:
+      - target: QuickLookMac
+    info:
+      properties:
+        LSApplicationCategoryType: public.app-category.graphics-design
   Preview:
     type: app-extension
     settings:
@@ -124,25 +140,39 @@ targetTemplates:
             QLSupportedContentTypes: [com.excalidraw.scene]
             QLThumbnailMinimumDimension: 32
 targets:
-  # The SDK launches account-scoped CLI clients. Quick Look remains sandboxed.
+  # Xcode Cloud archives this scheme for the Mac App Store. Xcode adds these
+  # sandbox entitlements to both the cloud and local signing configurations.
   FlowcyDrawMac:
-    templates: [Full]
-    platform: macOS
-    sources:
-      - path: FlowcyDraw/FlowcyDrawMac.entitlements
-        buildPhase: none
-      - path: FlowcyDraw/Local.entitlements
-        buildPhase: none
+    templates: [Full, Mac]
+    settings:
+      base:
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+        ENABLE_USER_SELECTED_FILES: readwrite
+    postBuildScripts:
+      # Welcome uses MotionSource.portable. Do not ship the native esbuild/tsc
+      # executables SwiftPM also copies into the Mac compiler resource bundle.
+      - name: Exclude native MotionSwift toolchains
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/MotionSwift_MotionCompiler.bundle/Contents/Resources/Resources/Toolchains
+        script: |
+          set -eu
+          rm -f "${SCRIPT_OUTPUT_FILE_0:?}"/*.tgz
+  # Developer ID distribution includes the updater and account-scoped CLI clients.
+  FlowcyDrawDirect:
+    templates: [Full, Mac]
+    productName: FlowcyDrawDirect
     settings:
       base:
         ENABLE_APP_SANDBOX: NO
-        FLOWCY_MAC_ENTITLEMENTS: FlowcyDraw/FlowcyDrawMac.entitlements
-        CODE_SIGN_ENTITLEMENTS: $(FLOWCY_MAC_ENTITLEMENTS)
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) FLOWCY_DIRECT
+        # Keep both schemes' build products distinct while retaining the app name.
+        WRAPPER_NAME: FlowcyDrawDirect.app
       configs:
         Release:
           PROVISIONING_PROFILE_SPECIFIER: $(FLOWCY_MAC_PROFILE)
     dependencies:
-      - target: QuickLookMac
       - package: Sparkle
         product: Sparkle
     info:
@@ -254,6 +284,10 @@ targets:
     dependencies:
       - target: FlowcyDrawMobile
 schemes:
+  FlowcyDrawDirect:
+    build:
+      targets:
+        FlowcyDrawDirect: all
   FlowcyDrawMac:
     build:
       targets:

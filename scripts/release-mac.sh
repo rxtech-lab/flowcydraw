@@ -13,14 +13,14 @@ if [[ -n "${RELEASE_TAG:-}" ]]; then
 fi
 # Only the main app uses the iCloud profile. Quick Look has its own bundle ID.
 xcodebuild archive -quiet -skipPackagePluginValidation \
-  -project ios/FlowcyDraw.xcodeproj -scheme FlowcyDrawMac -configuration Release \
+  -project ios/FlowcyDraw.xcodeproj -scheme FlowcyDrawDirect -configuration Release \
   -destination 'generic/platform=macOS' ARCHS=arm64 -archivePath "$out/Mac.xcarchive" \
   DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" CODE_SIGN_IDENTITY="$DEVELOPER_ID" \
   SPARKLE_FEED_URL="${SPARKLE_FEED_URL:-}" SPARKLE_PUBLIC_ED_KEY="${SPARKLE_PUBLIC_ED_KEY:-}" \
   CODE_SIGN_STYLE=Manual \
   "${settings[@]}"
 app="$out/stage/FlowcyDraw.app"
-ditto "$out/Mac.xcarchive/Products/Applications/FlowcyDraw.app" "$app"
+ditto "$out/Mac.xcarchive/Products/Applications/FlowcyDrawDirect.app" "$app"
 "$(dirname "$0")/check-welcome.sh" "$app"
 
 # Retain Xcode's entitlements when re-sealing the app after nested signing.

@@ -4,9 +4,7 @@
   import SwiftUI
 
   @MainActor @Observable final class LocalAgents {
-    static var supported: Bool {
-      Bundle.main.object(forInfoDictionaryKey: "LocalAgentProcesses") as? Bool == true
-    }
+    static let supported = Bundle.main.object(forInfoDictionaryKey: "LocalAgentProcesses") as? Bool == true
     static let manager = AgentClientManager()
     var manager: AgentClientManager { Self.manager }
     // A discovery can publish a new client revision before it finishes.
@@ -343,6 +341,7 @@
   }
 
   public struct LocalAgentSettings: View {
+    public static var isAvailable: Bool { LocalAgents.supported }
     @Environment(\.dismiss) private var dismiss
     private let embedded: Bool
     public init(embedded: Bool = false) { self.embedded = embedded }

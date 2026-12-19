@@ -78,6 +78,8 @@ import RxAgentSDK
       preferredFlowcyModel = saved.flowcyModel
       flowcyModel = saved.flowcyModel ?? ""
       #if os(macOS)
+        // A preference from the direct download may refer to a CLI outside the sandbox.
+        if source == .local && !LocalAgents.supported { source = .foundation }
         local.restore(
           client: saved.localClient.map { AgentClientID($0) }, model: saved.localModel,
           effort: saved.effort, fast: saved.fast)

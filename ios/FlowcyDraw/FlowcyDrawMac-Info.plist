@@ -58,9 +58,9 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>CloudEnabled</key>
 	<string>$(CLOUD_ENABLED)</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.graphics-design</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<true/>
-	<key>LocalAgentProcesses</key>
 	<true/>
 	<key>NSUbiquitousContainers</key>
 	<dict>
@@ -74,10 +74,6 @@
 			<string>Any</string>
 		</dict>
 	</dict>
-	<key>SUFeedURL</key>
-	<string>$(SPARKLE_FEED_URL)</string>
-	<key>SUPublicEDKey</key>
-	<string>$(SPARKLE_PUBLIC_ED_KEY)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

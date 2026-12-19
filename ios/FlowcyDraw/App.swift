@@ -3,10 +3,12 @@ import SwiftUI
 
 #if os(macOS)
   import AppKit
+#endif
+#if FLOWCY_DIRECT
   import Sparkle
 #endif
 @main struct FlowcyDrawApp: App {
-  #if os(macOS)
+  #if FLOWCY_DIRECT
     private let updates: SPUStandardUpdaterController? = {
       #if DEBUG
         return nil
@@ -44,9 +46,11 @@ import SwiftUI
       .defaultSize(width: 1320, height: 860)
       .commands {
         ProjectsCommands()
-        CommandGroup(after: .appInfo) {
-          if let updates { Button("Check for Updates…") { updates.checkForUpdates(nil) } }
-        }
+        #if FLOWCY_DIRECT
+          CommandGroup(after: .appInfo) {
+            if let updates { Button("Check for Updates…") { updates.checkForUpdates(nil) } }
+          }
+        #endif
       }
     #endif
     #if os(macOS)

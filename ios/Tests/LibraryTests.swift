@@ -207,14 +207,20 @@ func directory() throws -> URL {
 
   @Test func mainAppLibraryStaysSeparateFromAgents() throws {
     let library = try directory()
-    let previous = library.appending(path: "Containers/app.flowcy.draw/Data/Library/Application Support")
+    let container = library.appending(path: "Containers/app.flowcy.draw/Data/Library")
+    let previous = container.appending(path: "Application Support")
+    let direct = library.appending(path: "Application Support/app.flowcy.draw")
     let standalone = library.appending(path: "Application Support/FlowcyDraw")
     try FileManager.default.createDirectory(at: standalone, withIntermediateDirectories: true)
-    #expect(DrawingStorage.mainAppSupport(library: library).path ==
-      library.appending(path: "Application Support/app.flowcy.draw").path)
+    #expect(DrawingStorage.mainAppSupport(library: library, sandboxed: false).path == direct.path)
+    #expect(DrawingStorage.mainAppSupport(library: container, sandboxed: true).path == previous.path)
     try FileManager.default.createDirectory(
       at: previous.appending(path: "FlowcyDraw"), withIntermediateDirectories: true)
-    #expect(DrawingStorage.mainAppSupport(library: library).path == previous.path)
+    #expect(DrawingStorage.mainAppSupport(library: library, sandboxed: false).path == previous.path)
+    try FileManager.default.createDirectory(
+      at: direct.appending(path: "FlowcyDraw"), withIntermediateDirectories: true)
+    #expect(DrawingStorage.mainAppSupport(library: library, sandboxed: false).path == direct.path)
+    #expect(DrawingStorage.mainAppSupport(library: container, sandboxed: true).path == previous.path)
   }
 
   @MainActor @Test func groupedLocalModels() async throws {
@@ -427,6 +433,21 @@ func directory() throws -> URL {
   #expect(DrawingChat(preferences: defaults).source == .foundation)
   #expect(DrawingChat(preferences: defaults).flowcyModel == "smart")
 }
+
+#if os(macOS)
+  @MainActor @Test func sandboxIgnoresSavedCLIProvider() throws {
+    let name = "flowcydraw-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    AgentPreference(source: "local", flowcyModel: "smart").save(to: defaults)
+
+    let chat = DrawingChat(preferences: defaults)
+    #expect(!LocalAgentSettings.isAvailable)
+    #expect(chat.source == .foundation)
+    #expect(chat.flowcyModel == "smart")
+    #expect(AgentPreference.load(from: defaults)?.source == "local")
+  }
+#endif
 
 @MainActor @Test func chatTranscriptKeepsToolSteps() throws {
   let step = DrawingAction.diagram(["Plan", "Ship"]).step(result: "Plan → Ship")

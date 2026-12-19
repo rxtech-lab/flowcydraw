@@ -16,13 +16,17 @@ Use the organization secrets `BUILD_CERTIFICATE_BASE64`, `P12_PASSWORD`, `SIGNIN
 base64 -i FlowcyDraw.provisionprofile | gh secret set MACOS_PROVISIONING_PROFILE_BASE64 -R rxtech-lab/flowcydraw
 ```
 
-With no profile, verification prints a warning and uses the sandboxed local entitlements with cloud sync disabled. Publication requires the profile. The profile applies only to the main app. Quick Look uses its own bundle ID. Set both repository variables `SPARKLE_FEED_URL` and `SPARKLE_PUBLIC_ED_KEY` to enable Sparkle. This workflow does not generate an appcast.
+The DMG workflow archives `FlowcyDrawDirect` for Developer ID distribution. With no profile, verification uses local entitlements with cloud sync disabled. Publication requires the profile. The profile applies only to the main app. Quick Look uses its own bundle ID. Set both repository variables `SPARKLE_FEED_URL` and `SPARKLE_PUBLIC_ED_KEY` to enable Sparkle. This workflow does not generate an appcast.
+
+For the Mac App Store, archive `FlowcyDrawMac` in Xcode Cloud. It enables App Sandbox and omits Sparkle, native compiler toolchains and local CLI agent controls. Run `scripts/check-mac-store.py /path/to/FlowcyDraw.app` on the signed app to check the bundle and entitlements.
 
 ## Publishing
 
 On main, check **publish** to create a stable GitHub release with the verified DMG. Supply a higher stable version with or without the leading v, or leave it blank for automatic versioning. The initial automatic version is v1.0.0. Breaking changes bump major, features bump minor, and fixes, performance improvements or reverts bump patch. For other changes supply an explicit version.
 
 The release job uses `RELEASE_TOKEN` so the published event can start **Publish images and deploy**. Only the latest stable vMAJOR.MINOR.PATCH release proceeds. The workflow checks out the release commit, builds the images, runs the migration against a disposable local database and probes the running server before pushing version tags.
+
+For stable tags, Xcode Cloud sets the iOS and Mac App Store marketing versions from the tag and uses its own build number. The direct download uses the same version and the GitHub Actions run number.
 
 On first push, [set the visibility of each new GHCR package to Public](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-an-organization). The repository's visibility does not set package visibility. If anonymous access fails, rerun the failed jobs after changing visibility. The workflow verifies anonymous manifest access for every versioned image before promoting any image to `latest`.
 
