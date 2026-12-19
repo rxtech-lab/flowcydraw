@@ -4,6 +4,7 @@
 **/.swiftpm/
 *.store-shm
 *.store-wal
+/.env
 web/.env
 web/.env.local
 web/.next/
