@@ -23,7 +23,7 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -37,7 +37,7 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: ./scripts/build-images.sh
@@ -54,7 +54,7 @@ jobs:
       GIT_LFS_SKIP_SMUDGE: "1"
       SIGNING_KEYCHAIN: flowcydraw-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: apple-actions/import-codesign-certs@v7
@@ -111,7 +111,7 @@ jobs:
       - name: Remove the provisioning profile installed by this job
         if: always() && env.INSTALLED_PROFILE != ''
         run: rm -f "$INSTALLED_PROFILE"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: inputs.publish && github.ref == 'refs/heads/main'
         with:
           name: verified-dmg
@@ -124,7 +124,7 @@ jobs:
     if: inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: verified-dmg
       - name: Create release at the verified commit
